@@ -10,6 +10,11 @@ struct Transcript {
     sleeps: usize,
     status: i32,
     no_spawn: bool,
+    session_failed: bool,
+    limit_failed: bool,
+    sessions: usize,
+    limits: Vec<(u64, u64)>,
+    setup_result: Option<Result<(), i32>>,
     simulated_child: bool,
     cwd: Option<PathBuf>,
     env: BTreeMap<String, String>,
@@ -69,6 +74,42 @@ impl DrainRead for PipeReader {
 
 fn scripted() -> bool {
     TAPE.with_borrow(Option::is_some)
+}
+
+// The transcript never leaves the test thread. Only the original,
+// uninstrumented pre_exec registration may reach a native child.
+fn setup_call(command: &mut Command, limit: Option<u64>, check: impl FnOnce() -> io::Result<()>) {
+    if scripted() {
+        let result = check().map_err(|e| e.raw_os_error().unwrap());
+        script(|t| t.setup_result = Some(result));
+    } else {
+        native_setup(command, limit);
+    }
+}
+
+mod tape {
+    use super::*;
+    pub(super) fn setsid() -> i32 {
+        script(|t| {
+            t.sessions += 1;
+            if t.session_failed { -1 } else { 123 }
+        })
+    }
+    pub(super) fn setrlimit(_: impl Copy, limit: &libc::rlimit) -> i32 {
+        script(|t| {
+            t.limits.push((limit.rlim_cur, limit.rlim_max));
+            if t.limit_failed { -1 } else { 0 }
+        })
+    }
+    pub(super) fn error() -> io::Error {
+        io::Error::from_raw_os_error(script(|t| {
+            if t.session_failed {
+                libc::EPERM
+            } else {
+                libc::EINVAL
+            }
+        }))
+    }
 }
 
 // Hook identities stay local to this test thread. Native observations keep
@@ -637,6 +678,32 @@ mod tests_local {
         rows.into_iter().map(|r| (r.pid, r)).collect()
     }
     const ROOT: i32 = 80_000_001;
+
+    #[test]
+    fn setup_transcript_preserves_session_and_limit_order() {
+        for (limit, session_failed, limit_failed, error, bounds) in [
+            (None, false, false, None, vec![]),
+            (Some(32), true, false, Some(libc::EPERM), vec![]),
+            (Some(64), false, false, None, vec![(64, 64)]),
+            (Some(128), false, true, Some(libc::EINVAL), vec![(128, 128)]),
+        ] {
+            let (_scope, _dir, mut request) = setup(Transcript {
+                no_spawn: true,
+                session_failed,
+                limit_failed,
+                ..Transcript::default()
+            });
+            request.file_limit = limit;
+            let report = run(&request).unwrap();
+            assert_eq!(report.failure.as_deref(), Some("spawn child: no worker"));
+            assert!(report.pid.is_none() && report.cleanup_verified);
+            script(|t| {
+                assert_eq!(t.sessions, 1);
+                assert_eq!(t.limits, bounds);
+                assert_eq!(t.setup_result, Some(error.map_or(Ok(()), Err)));
+            });
+        }
+    }
 
     #[test]
     fn offline_signal_registration_and_status() {

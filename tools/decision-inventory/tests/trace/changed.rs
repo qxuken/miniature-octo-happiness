@@ -74,6 +74,35 @@ fn git(root: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
+// The runner can combine several fragments with the original module.
+// Even a private test with a unique libtest name may have other callers.
+// Conservatively count textual references, including imports and macros.
+fn isolated(names: &Names, sources: impl Iterator<Item = String>) -> bool {
+    let mut seen = Names::new();
+    for source in sources {
+        for name in names {
+            let mut hits = source.match_indices(name);
+            if hits.next().is_some() && (!seen.insert(name.clone()) || hits.next().is_some()) {
+                return false;
+            }
+        }
+    }
+    seen == *names
+}
+
+#[test]
+fn another_fragment_can_call_a_private_test() {
+    let names = Names::from(["verify_read".to_owned()]);
+    let definition = "#[test] fn verify_read() { check(); }";
+    let caller = "#[test] fn verify_copy() { super::verify_read(); }";
+    let check = |sources: &[&str]| isolated(&names, sources.iter().map(|s| s.to_string()));
+    assert!(check(&[definition, "fn check() {}"]));
+    assert!(!check(&[definition, caller]));
+    assert!(!check(&[caller, definition]));
+    assert!(!check(&[&format!("{definition}{caller}")]));
+    assert!(!check(&["fn check() {}"]));
+}
+
 const BASE: &str = "tools/decision-inventory/tests/fixtures";
 
 fn require_tracked_fixtures(root: &Path) {
@@ -306,7 +335,14 @@ fn preview_target(mode: Mode) {
         }
         Mode::Incremental => baseline.as_ref().unwrap().selection(),
         Mode::Changed => changed(&root, &target, &inventory),
-    };
+    }
+    .filter(|names| {
+        let files = git(&root, &["ls-files", "-z", "--", "*.rs"]);
+        let sources = files
+            .split_terminator('\0')
+            .map(|path| fs::read_to_string(root.join(path)).unwrap());
+        isolated(names, sources)
+    });
     check_ledgers(&root, &review);
     let mut names = None;
     let mut open_only = matches!(mode, Mode::Gaps);

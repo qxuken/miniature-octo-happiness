@@ -408,3 +408,26 @@ mod tests_artifacts {
         Ok(())
     }
 }
+
+// Attribute the captured exit policy to the test that owns this scoped worker.
+// Use the same scoped thread and the original closure, result and join handle.
+#[cfg(all(test, unix))]
+trait Named<'scope> {
+    fn named<T: Send + 'scope>(
+        &'scope self,
+        task: impl FnOnce() -> T + Send + 'scope,
+    ) -> thread::ScopedJoinHandle<'scope, T>;
+}
+#[cfg(all(test, unix))]
+impl<'scope, 'env> Named<'scope> for thread::Scope<'scope, 'env> {
+    fn named<T: Send + 'scope>(
+        &'scope self,
+        task: impl FnOnce() -> T + Send + 'scope,
+    ) -> thread::ScopedJoinHandle<'scope, T> {
+        let name = thread::current().name().expect("named caller").to_owned();
+        thread::Builder::new()
+            .name(name)
+            .spawn_scoped(self, task)
+            .unwrap()
+    }
+}

@@ -624,4 +624,37 @@ echo inert > "$2/debug/incident-recovery-consumer"
         }
         Ok(())
     }
+
+    #[test]
+    fn windows_controller_requires_the_scratch_source_to_be_read_only() -> Result<()> {
+        let dir = crate::support::Scratch::new(&std::env::temp_dir(), "source-attribute")?;
+        let file = dir.path().join("original");
+        crate::support::windows_controller(|| -> Result<()> {
+            let missing = protect_source(&file)
+                .err()
+                .and_then(|e| e.downcast::<std::io::Error>().ok())
+                .map(|e| e.kind());
+            assert_eq!(missing, Some(std::io::ErrorKind::NotFound));
+            fs::write(&file, b"original")?;
+            assert!(!fs::metadata(&file)?.permissions().readonly());
+            assert!(protect_source(&file).is_ok());
+            assert!(fs::metadata(&file)?.permissions().readonly());
+            assert_eq!(fs::read(&file)?, b"original");
+            Ok(())
+        })
+    }
+}
+
+#[cfg(all(test, unix))]
+use crate::support::win;
+
+// Do not depend on the test user's permission overrides. The Windows open
+// transcript denies writes only after the real scratch file is read-only.
+#[cfg(all(test, unix))]
+fn open_for_write(file: &Path) -> std::io::Result<()> {
+    if fs::metadata(file)?.permissions().readonly() {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    } else {
+        Ok(())
+    }
 }

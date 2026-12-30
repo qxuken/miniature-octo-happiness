@@ -181,7 +181,11 @@ fn bounded_loop(d: &Value, row: &str) -> bool {
             .strip_suffix(" |")
             .and_then(|r| r.rsplit_once(" | "))
             .and_then(|(_, op)| op.split_once('='))
-            .is_some_and(|(op, t)| qualified(t) && loop_binding::survivors(op).is_some())
+            .is_some_and(|(op, t)| {
+                qualified(t)
+                    && loop_binding::survivors(op).is_some()
+                    && loop_binding::matches_exit(d["id"].as_str().unwrap_or_default(), op, t)
+            })
 }
 
 fn single_binding(d: &Value) -> bool {

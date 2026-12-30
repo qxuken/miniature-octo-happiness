@@ -35,7 +35,27 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
         assert_eq!(body.matches(old).count(), n, "{file} {old}");
         patched = patched.replace(old, new);
     }
-    format!("{before}{start}{patched}{end}{after}")
+    let mut out = format!("{before}{start}{patched}{end}{after}");
+    if file == "xtask/src/resource_campaign.rs" {
+        // Keep the worker's own namespace errno check native. Observe the
+        // platform forwarded by the controller separately, at copyback.
+        for (needle, replacement) in [
+            (
+                "check_proof(\n            &run_path,",
+                "trace_proof(\n            &run_path,",
+            ),
+            (
+                r#"options.docker_image.is_none() && cfg!(target_os = "macos")"#,
+                "options.docker_image.is_none() && copyback_macos_platform()",
+            ),
+        ] {
+            assert_eq!(out.matches(needle).count(), 1, "{needle}");
+            // Standalone short-circuits are keyed by both ends of the span.
+            assert_eq!(replacement.len(), needle.len());
+            out = out.replace(needle, replacement);
+        }
+    }
+    out
 }
 
 #[test]
@@ -55,6 +75,16 @@ fn workload_transcripts_pin_dispatches_and_preserve_offsets() {
             "xtask/src/resource_campaign.rs",
             include_str!("../../../../xtask/src/resource_campaign.rs"),
             "supervise::process_table()",
+        ),
+        (
+            "xtask/src/resource_campaign.rs",
+            include_str!("../../../../xtask/src/resource_campaign.rs"),
+            "check_proof(\n            &run_path,",
+        ),
+        (
+            "xtask/src/resource_campaign.rs",
+            include_str!("../../../../xtask/src/resource_campaign.rs"),
+            "options.docker_image.is_none() && cfg!",
         ),
     ] {
         let out = adapt(file, src);

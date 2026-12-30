@@ -1,3 +1,20 @@
+// Record the workload's own attempt numbers. The pressure loop can still
+// reach a real refusal after losing a draft, leaving its final state intact.
+#[cfg(test)]
+thread_local! {
+    static ATTEMPTS: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+#[cfg(test)]
+fn step(db: &Database, index: u64) -> weekend_db::Transaction<'_> {
+    ATTEMPTS.with_borrow_mut(|items| items.push(index));
+    db.begin()
+}
+#[cfg(test)]
+fn trial(key: u64, length: usize) -> Vec<u8> {
+    ATTEMPTS.with_borrow_mut(|items| items.push(key));
+    bytes(key, length)
+}
+
 // Per-read receipts distinguish an omitted root or key from successfully
 // checking every historical value, even when verification returns unit.
 #[cfg(test)]
@@ -88,6 +105,7 @@ mod tests_local {
         let scratch = Scratch::new("reachable-tail");
         ITEM.set(64 * 1024);
         large_case(&scratch.0);
+        assert_eq!(ATTEMPTS.take(), (1..=10).collect::<Vec<_>>());
         ITEM.set(LARGE_BYTES);
         let rows = REPORT.take();
         assert_eq!(rows.len(), 7);
@@ -222,6 +240,9 @@ mod tests_local {
     fn nested_pressure_rejects_the_draft_and_compacts_the_other_copy() {
         let scratch = Scratch::new("nested-pressure");
         nested_case(&scratch.0);
+        let attempts = ATTEMPTS.take();
+        assert!((3..=512).contains(&attempts.len()));
+        assert_eq!(attempts, (0..attempts.len() as u64).collect::<Vec<_>>());
         assert_eq!(FULL.take(), [4096, 512, 64, 1]);
         let rows = REPORT.take();
         assert_eq!(rows.len(), 12);

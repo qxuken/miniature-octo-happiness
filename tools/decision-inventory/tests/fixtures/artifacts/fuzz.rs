@@ -304,4 +304,43 @@ esac"#,
         );
         Ok(())
     }
+
+    #[test]
+    fn offline_lock_drift_after_source_inventory_invalidates_a_complete_run() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "target-late-lock")?;
+        let root = tmp.path();
+        let driver = transcript(root)?;
+        let out = root.join("receipt");
+        let lock = root.join("fuzz/Cargo.lock");
+        LATE_LOCK.set(Some(lock.clone()));
+        let outcome = run(&driver, options(&out, &["a"]));
+        assert_eq!(fs::read_to_string(lock)?, "changed after inventory");
+        let report: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
+        let row = &report["targets"][0];
+        assert_eq!(row["status"], 0);
+        assert_eq!(row["completed_runs"], 4);
+        assert_eq!(row["artifacts_empty"], true);
+        assert_eq!(row["source_changed"], false);
+        assert_eq!(row["seeds_changed"], false);
+        assert_eq!(row["lockfile_changed"], true);
+        assert_eq!(row["passed"], false);
+        assert_eq!(report["passed"], false);
+        assert!(outcome.is_err());
+        Ok(())
+    }
+}
+
+// A file can change between the source inventory and the separate lockfile
+// read. Change only the scratch file registered by this exact fixture.
+#[cfg(all(test, unix))]
+thread_local! {
+    static LATE_LOCK: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+#[cfg(all(test, unix))]
+fn pin(file: &Path) -> Result<String> {
+    if let Some(expected) = LATE_LOCK.take() {
+        assert_eq!(file, expected);
+        fs::write(file, "changed after inventory")?;
+    }
+    sha(file)
 }

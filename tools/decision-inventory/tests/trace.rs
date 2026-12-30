@@ -14,8 +14,14 @@ type Fragments = BTreeMap<String, Vec<(Option<&'static str>, String)>>;
 mod allocator_inputs;
 #[path = "trace/artifact_inputs.rs"]
 mod artifact_inputs;
+#[path = "trace/controller_inputs.rs"]
+mod controller_inputs;
+#[path = "trace/dispatch_inputs.rs"]
+mod dispatch_inputs;
 #[path = "trace/foreign_inputs.rs"]
 mod foreign_inputs;
+#[path = "trace/legacy_inputs.rs"]
+mod legacy_inputs;
 #[path = "trace/native_inputs.rs"]
 mod native_inputs;
 #[path = "trace/peer_inputs.rs"]
@@ -32,6 +38,8 @@ mod resource_inputs;
 mod snapshot_inputs;
 #[path = "trace/supervisor_inputs.rs"]
 mod supervisor_inputs;
+#[path = "trace/sync_inputs.rs"]
+mod sync_inputs;
 #[path = "trace/windows_inputs.rs"]
 mod windows_inputs;
 
@@ -101,15 +109,20 @@ fn fingerprint() -> String {
         include_str!("trace/peer_inputs.rs"),
         include_str!("trace/allocator_inputs.rs"),
         include_str!("trace/foreign_inputs.rs"),
+        include_str!("trace/legacy_inputs.rs"),
         include_str!("trace/native_inputs.rs"),
         include_str!("trace/predicate_inputs.rs"),
         include_str!("trace/probe_inputs.rs"),
         include_str!("trace/artifact_inputs.rs"),
+        include_str!("trace/controller_inputs.rs"),
+        include_str!("trace/dispatch_inputs.rs"),
         include_str!("trace/snapshot_inputs.rs"),
         include_str!("trace/socket_checks.rs"),
         include_str!("trace/resource_inputs.rs"),
         include_str!("trace/quota_inputs.rs"),
         include_str!("trace/supervisor_inputs.rs"),
+        include_str!("trace/sync_inputs.rs"),
+        include_str!("trace/sync_actions.rs"),
         include_str!("trace/windows_inputs.rs"),
         include_str!("plan/catalog.rs"),
     ] {
@@ -919,6 +932,12 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
         .or_else(|| snapshot_inputs::adapt(file, src))
         .or_else(|| predicate_inputs::adapt(file, src))
         .unwrap_or_else(|| offline_inputs(file, src));
+    out = controller_inputs::adapt(file, &out);
+    out = dispatch_inputs::adapt(file, out);
+    if cfg!(unix) {
+        out = sync_inputs::adapt(file, out);
+        out = legacy_inputs::adapt(file, out);
+    }
     if cfg!(target_os = "macos") && file == "xtask/src/maintenance_space.rs" {
         out = resource_inputs::pressure(&maintenance_transcript(src));
         out = windows_inputs::quota_transcript(&out);
@@ -946,7 +965,8 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
             replace("println!(\"{}\", c.name);", "listed(&c.name);")
         }
         "xtask/src/fuzz.rs" if cfg!(unix) => {
-            replace(r#"cfg!(target_os = "linux")"#, "tests_artifacts::linux()")
+            replace(r#"cfg!(target_os = "linux")"#, "tests_artifacts::linux()");
+            replace("let lock_changed = sha(", "let lock_changed = pin(");
         }
         "tools/replica-progress-fixture/src/main.rs" => {
             replace("std::env::args()", "fixture_args()");
@@ -1061,6 +1081,9 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
                     }
                 }
                 out.insert_str(at, &format!("\n{fragment}\n"));
+                if file == "xtask/src/supervise.rs" && *name == "unix" {
+                    out.insert_str(at, &supervisor_inputs::native_setup(src));
+                }
                 continue;
             }
             out.push('\n');

@@ -25,6 +25,12 @@ struct Returned(usize, usize, usize, usize, usize);
 
 impl Frame {
     pub fn new(site: usize) -> Self {
+        Self::select(site, false)
+    }
+    pub fn worker(site: usize) -> Self {
+        Self::select(site, true)
+    }
+    fn select(site: usize, worker: bool) -> Self {
         static CHOICE: OnceLock<Option<(usize, usize)>> = OnceLock::new();
         let mut frame = Self::default();
         let Some((chosen, slot)) = *CHOICE.get_or_init(|| {
@@ -34,7 +40,30 @@ impl Frame {
         }) else {
             return frame;
         };
-        if site == chosen && ACTIVE.get() && !DONE.get() {
+        if site != chosen || DONE.get() {
+            return frame;
+        }
+        // Only the three scoped soak loops use this constructor. Each is
+        // entered after the barrier, and the caller propagates the original
+        // prefix payload over an explicit join. Keep ACTIVE caller-local.
+        if worker {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            static CLAIMED: AtomicBool = AtomicBool::new(false);
+            thread_local! { static OWNER: Cell<bool> = const { Cell::new(false) }; }
+            if ACTIVE.get()
+                || std::thread::current().name()
+                    != Some("tests_local::paired_workers_stop_after_complete_reads")
+            {
+                return frame;
+            }
+            if !OWNER.get() {
+                if CLAIMED.swap(true, Ordering::Relaxed) {
+                    return frame;
+                }
+                OWNER.set(true);
+            }
+        }
+        if worker || ACTIVE.get() {
             let n = NEXT.get();
             NEXT.set(n + 1);
             if slot == 0 || slot / 10 == n || (slot % 10 == 7 && n > slot / 10) {
@@ -120,6 +149,17 @@ impl Frame {
                 );
             }
         }
+    }
+    pub fn finish_break(&self) {
+        if let Some((site, 0, 0)) = self.selected {
+            if !self.exhausted.get() && self.pulled.get() > 2 && !DONE.replace(true) {
+                assert_eq!(self.pulled.get(), self.visited.get());
+                eprintln!("WDB_REPLAY_APPLIED {site}/0");
+                eprintln!("WDB_BREAK {site}/0 {}", self.visited.get());
+            }
+            return;
+        }
+        self.finish();
     }
     pub fn finish(&self) {
         let Some((site, slot, n)) = self.selected else {

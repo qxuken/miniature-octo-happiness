@@ -2,6 +2,32 @@
 mod tests_local {
     use super::*;
     #[test]
+    fn barrier_count_requires_three_syncs_before_fault_selection() {
+        for count in [2, 4, 3] {
+            let _reset = BarrierCase::start(count);
+            let calls = crate::transcript::collect(|| commit_crash(&[2, 0, 0, 0, 0, 1, 41]));
+            let last = WITNESS.take().expect("successful commit calibration");
+            if count == 3 {
+                assert_eq!(
+                    REJECTION.take(),
+                    None,
+                    "rejected a complete barrier transcript"
+                );
+                assert_eq!(calls, [format!("arm {last} Error")]);
+            } else {
+                assert_eq!(
+                    REJECTION.take(),
+                    Some("commit must have three separate barriers")
+                );
+                assert!(
+                    calls.is_empty(),
+                    "armed a fault using an invalid transcript"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn write_and_sync_modes_choose_the_requested_failure() {
         for mode in 0..5 {
             let fault = fault_for(IoKind::Write, mode, 2);
@@ -210,3 +236,67 @@ impl Calibration for SimulatedDisk {
         self.arm(if FAIL_CALIBRATION.take() { 0 } else { step }, fault);
     }
 }
+
+// Perturb only the copied event transcript after an actual successful commit.
+// No database or simulator state changes in this adapter.
+thread_local! {
+    static BARRIERS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    static WITNESS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    static REJECTION: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+}
+
+struct BarrierCase;
+impl BarrierCase {
+    fn start(count: usize) -> Self {
+        assert!(BARRIERS.replace(Some(count)).is_none());
+        Self
+    }
+}
+impl Drop for BarrierCase {
+    fn drop(&mut self) {
+        BARRIERS.take();
+        REJECTION.take();
+        WITNESS.take();
+    }
+}
+
+trait BarrierTrace {
+    fn audit(&self) -> weekend_db::Result<Vec<weekend_db::storage::IoEvent>>;
+}
+impl BarrierTrace for SimulatedDisk {
+    fn audit(&self) -> weekend_db::Result<Vec<weekend_db::storage::IoEvent>> {
+        let mut events = self.trace()?;
+        if let Some(count) = BARRIERS.get() {
+            let syncs = events
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.kind == IoKind::Sync)
+                .map(|(i, _)| i)
+                .collect::<Vec<_>>();
+            assert_eq!(syncs.len(), 3);
+            let last = syncs[2];
+            assert!(WITNESS.replace(Some(last)).is_none());
+            match count {
+                2 => {
+                    events.remove(last);
+                }
+                3 => {}
+                4 => events.insert(last, events[last]),
+                _ => unreachable!(),
+            }
+        }
+        Ok(events)
+    }
+}
+
+// Only this fixture turns the diverging diagnostic into a recorded return.
+// Other callers, including the other crash fixtures, still panic here.
+macro_rules! issue {
+    ($message:literal) => {{
+        if BARRIERS.get().is_some() {
+            return REJECTION.set(Some($message));
+        }
+        panic!($message)
+    }};
+}
+use issue;

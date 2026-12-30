@@ -90,6 +90,7 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 ("trace_process::write_proof(", "offline::save(", 1),
                 ("trace_process::run_stoppable(", "offline::server(", 1),
                 ("trace_process::run(", "offline::invoke(", 1),
+                ("scope.spawn(|| {", "scope.named(|| {", 1),
                 ("AtomicBool::new(false)", "offline::stop(false)", 1),
                 (
                     "ready_line(&invocation.stdout)",
@@ -580,6 +581,12 @@ fn platform_transcripts_are_inert_and_keep_original_try_sites() {
         }
         for (i, _) in adapted.match_indices('?') {
             assert_eq!(source.as_bytes()[i], b'?');
+        }
+        if file == COMPAT {
+            assert_eq!(adapted.matches("scope.named(|| {").count(), 1);
+            assert!(adapted.contains("scope.spawn(|| a.capture("));
+            let stale = source.replacen("scope.spawn(|| {", "changed", 1);
+            assert!(std::panic::catch_unwind(|| adapt(file, &stale)).is_err());
         }
         let stale = source.replacen(boundary, "changed", 1);
         assert!(std::panic::catch_unwind(|| adapt(file, &stale)).is_err());

@@ -32,8 +32,9 @@ The [application batching comparison](compound-resource-envelope.md#application-
 
 The [R3 writer rate sweep](compound-resource-envelope.md#writer-queue-and-flush-attribution-at-22f8911) verified 22 runs and all 64 retained views per final image. At 187.5 offered writes/s, the median macOS run reached 286.201 ms response p99. File syncs dominated serialized publication in the separate timing build. The production engine retains all three barriers.
 
-The R1 source ledger has **zero open runtime and driver records**. The
-[current ledger](qualification.md) tracks the remaining tooling decisions.
+The [current R1 ledger](qualification.md) has **zero open runtime,
+driver or tooling records**. The [last 72 Tier A reviews](remaining-roadmap.md#tier-a-source-review-on-30-december-2026)
+separate executable controls, constrained inputs and dispatch models.
 The [earlier count of 7,760](remaining-roadmap.md#downstream-compiler-diagnostics-at-e67d738)
 predates the Tier A campaigns. Compiler-wide MC/DC remains unmeasured.
 

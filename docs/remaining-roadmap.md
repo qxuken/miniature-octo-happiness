@@ -1,10 +1,108 @@
 # Work remaining after the first review checkpoints
 
+## Tier A source review on 30 December 2026
+
+The [current ledger](qualification.md) has **zero open source records**
+across 4,143 runtime, 348 driver and 9,102 tooling decisions. The 5,980
+AST blind spots remain explicit. This closes individual source review
+for this inventory. Compiler MC/DC, native platform evidence, release
+qualification and the other [release gates](#follow-up-implementation-and-qualification)
+remain open.
+
+Starting at `0153bbe8`, the last 72 Tier A records have three different
+forms of evidence.
+
+- **40 executable controls** include 13 assertions, 11 loops and 16
+  propagation sites. All 40 rows matched the debug and release proposals.
+  Sixteen had complete natural outcomes in both profiles. The other 24
+  use bounded or injected controls. Two pressure loops require an early
+  break on refusal. Worker controls retain join and cleanup obligations.
+  Controller transcripts check routing. The legacy allocator fixture
+  runs the original caller with the current allocator.
+- **30 [source invariants](decisions/tooling-invariants.md)** describe
+  constrained inputs. The independent domain audit compared 29 on macOS
+  and 28 on Linux, covering all 30 between them. Each host rejected
+  168 changes to the event sets. Invariants carry no independent-condition
+  execution credit.
+- **Two [dispatch models](decisions/tooling-dispatch.md)** check 77 source
+  arms across 162 platform projections and reject one wrong destination
+  per projection. These checks do not run delegates. The structural Linux
+  fallback behind the guest return receives no natural execution credit.
+
+Across #130, the 1,387 decisions comprise 829 assertion, 317 iteration
+and 209 propagation bindings plus the 32 invariant and dispatch reviews.
+At admission, 943 of the 1,355 executable decisions had complete natural
+outcomes in both profiles. Three loops gained complete outcomes in later
+fixtures for history, registers and soak. The latest split is 946 complete
+and 409 using bounded or injected evidence. Two earlier ordered-loop
+diagnostics moved from line 1320 to 1371 of the generated compound
+fixture. Both first-omission trials still hit the same
+`assertion failed: source.is_file()` at column 9. The other 13,519
+records outside the new batch and those two pins matched after normalizing
+ledger line numbers.
+
+### Full replay results
+
+Run the [discovery and independent pinned checks](tooling-review.md)
+in debug and release with Rust 1.100.0. The macOS arm64 and Docker
+Linux arm64 inventories matched byte for byte. Each profile on each host
+checked 7,555 named bindings, reconciled 8,571 Tier A records and rejected
+42,855 altered records. Both review queues were empty. The open-pair
+planner had zero eligible rows. These are the pinned counts per profile.
+
+| Partition | Assertion controls | Iterations | Propagations |
+|---|---:|---:|---:|
+| macOS standard | 3,997 at 2,405 decisions | 698 | 3,897 |
+| Linux quota | 280 at 163 decisions | 16 | 376 |
+
+Earlier macOS runs hit the 20-second child deadline under load or
+stopped during a host restart. Failed and interrupted runs supplied no
+credit. Four expensive fixtures now run alone within each runner.
+The macOS campaign before the supervisor path fix completed all 12
+stages on the first attempt, with the original deadline, output and
+cleanup checks intact. All six macOS arrays of reviewed cases matched
+the completed pre-review replay. The runner now selects the executable
+reported by Cargo for the current build, including an explicit target.
+The macOS workspace passed 1,635 tests per profile with 21 ignored.
+Formatting, strict inventory Clippy, MSVC inventory test compilation
+and Linux operations smoke also passed.
+
+### Development verification
+
+The [incremental preview](tooling-review.md#incremental-development-checks)
+now checks for callers across tracked Rust fragments. External Cargo
+patches, directory sources and tool overrides force a full preview.
+Changing the timing switch alone leaves trial selection unchanged.
+The Linux review job now fetches the locked atomic-model dependencies
+before offline observations.
+
+Repeat the [quota fixture edit](#measured-feedback-time) in a disposable
+checkout. Seed with timing disabled, enable it for the selected and
+full runs, then repeat with warm builds in both orders. On macOS arm64,
+Rust 1.100.0, four lanes, the selector kept 3 of 22 rows and 4 of 42
+trials. Every selected row and trial agreed with its full counterpart.
+An explicit `CARGO_BUILD_RUSTC` pointing at the same compiler forced
+22 rows even after seeding with the override.
+
+| Order | Debug selected / full (s) | Release selected / full (s) |
+|---|---:|---:|
+| First timed run, selected first | 15.12 / 18.43 | 10.04 / 12.72 |
+| Warm, selected first | 14.71 / 19.81 | 9.16 / 13.47 |
+| Warm, full first | 14.88 / 27.67 | 11.33 / 12.65 |
+
+These measurements include build cost and concurrent host work. The
+table uses the selector with the Cargo metadata check for
+external dependencies. Before that check, the first timed comparison
+took 52.05 / 21.84 s debug and 25.81 / 13.36 s release. Even a warm
+release comparison took 12.86 / 11.60 s. The trial reduction is
+repeatable, but a short preview can still cost more than a full run.
+No preview contributes to qualification.
+
 ## Guard, allocator and controller replay on 29 December 2026
 
 Starting at `67d6073c`, **54 of 126 open decisions closed** across 16
 files and six targets. This brings #130 to 1,315 of 1,387. The
-[72 remaining decisions](qualification.md) fall into 49 groups.
+72 decisions then remaining fell into 49 groups.
 
 - [50 assertions](decisions/tooling-observed-tier-a.md) have complete
   natural outcomes in both profiles. The 83 new controls include

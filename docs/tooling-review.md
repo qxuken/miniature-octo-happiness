@@ -111,6 +111,21 @@ table and the receipts. Regenerate the complete queue on demand.
 
 ## Trust boundary and next batches
 
+The [invariant ledger](decisions/tooling-invariants.md) covers 30
+constrained sites. Reconcile both the rationale and the whole source
+files. The [domain audit](../tools/decision-inventory/tests/trace/domains.rs)
+requires each applicable profile to supply exactly the feasible rows
+and rejects edited event sets. The abstract classifier continues
+to report missing outcomes. These source arguments remain separate
+from execution and compiler MC/DC.
+
+Two [command matches](decisions/tooling-dispatch.md) use a separate
+compiled routing model. It checks the prologue, declarations, platform
+gates, command patterns and destination expressions. A successful
+model run gives no evidence of downstream operations. A closed queue
+can have zero draft pairs. The plan verifier still checks the tooling
+population, gap counts, source bindings and every eligible operand.
+
 1. Keep the [hand-authored verdict and planner fixtures](decisions/tooling-boundary-current.md)
    independent of the planner. A separate [integration test](../tools/decision-inventory/tests/plan.rs)
    evaluates every emitted pair from the root of the postfix tree. It
@@ -137,7 +152,7 @@ the existing tests and examples ran?
 
 To reproduce the macOS arm64 observation, fetch the locked dependencies
 for the root workspace, decision inventory, fuzz library, SQLite baseline,
-atomic models and resource envelope first. Use a Git checkout with Rust 1.100.0.
+atomic models, serialization scale and resource envelope first. Use a Git checkout with Rust 1.100.0.
 The commands below use only the local Cargo cache.
 
 ```sh
@@ -170,7 +185,12 @@ The opt-in trace copies tracked files into a fresh directory under
 probes. Each target gets its own edits. The next target starts with the
 original files. The exact-selector test reads source text, so it runs
 only in the unmodified workspace suite. The instrumented run excludes
-constant functions and the child setup inside `pre_exec`. It leaves
+constant functions and the native child setup inside `pre_exec`. A
+[private transcript](../tools/decision-inventory/tests/trace/supervisor_inputs.rs)
+exercises setup in the parent, recording session and file-limit requests
+and checking error order. Native launches register the original digest-pinned
+block outside all instrumented spans. No probe runs between fork and exec.
+The runner leaves
 cross-package includes of the fuzz library alone except for the coordinator
 modules, the study peer protocol, shared study record and three derive modules.
 The peer fixture checks both enrollments, command arguments, conflicting
@@ -399,7 +419,7 @@ Additional fixtures run the three-thread models with their existing
 preemption bound. The handle check starts with room for both workers
 and repeats at saturation. Scripted arguments select normal release,
 relaxed release and omitted rollback. The negative cases require the
-specific model diagnostic. The replay leaves the join loop intact.
+specific model diagnostic. The bounded joins use a separate cleanup guard.
 Keep the standalone scheduling campaign and native lifetime tests.
 
 Only the pre-worker socket setup loops in the private Rust consumer and
@@ -417,7 +437,9 @@ virtualize both acquisition and retirement, including unwinding. The
 FFI fixture records all 17 call sites in a digest-checked copy and
 checks ownership and the operation sequence across all six dispatch
 arms. Pointer conventions belong to this fixture. Crash calibration
-uses a scripted bound to reach its cap.
+uses a scripted bound to reach its cap. The commit fixture also tests a
+missing and duplicate sync in a copy of a real trace. Invalid transcripts
+must reject before selecting a fault step.
 
 The allocator fixture delegates to one owned, aligned 16-byte block.
 It checks request counts, refusal, successful retry, the preserved
@@ -531,6 +553,10 @@ performance or establish the provenance of a delivered package.
 The controller fixtures also check archived coverage, tooling and child
 reports, command plans, upgrades and soak results. Scripted success here
 cannot qualify LLVM coverage, a compiler, a filesystem or a remote peer.
+The private platform fixtures exercise UTF-8 path conversion, command
+and permissions errors, MSRV tool selection and upgrade preparation.
+The legacy allocation caller runs its original arm and reset sequence
+with the current test allocator. This does not exercise an archived engine.
 Five native status controls can reject a successful query. Real failures
 still short-circuit before any output is read. A separate RSS control
 checks bytes versus KiB. Private copies use runtime versions of two
@@ -677,7 +703,8 @@ two independent destinations are required so every arm can change.
 Discovery tries both directions where available. A redirect may trigger
 an overflow panic in debug and reach a fixture assertion in release.
 Selection first intersects the exact operator, arm and detecting test
-across profiles. Only a shared assertion qualifies. The ledger records
+across profiles. Both profiles must fail an assertion in the same named
+test. They can fail at different assertion lines. The ledger records
 the exact direction for each arm. A replay uses only that direction.
 The scrutinee still runs once. Each test must have witnessed its own
 arm in both profiles. Any arm without a detected control keeps the
@@ -700,8 +727,9 @@ run in order. The selected payload stays in its original scope. This
 does not construct a payload for another variant or duplicate a read.
 
 The table fixes one expression per arm. A row needs the operator for
-every arm, an exact natural witness for that arm in each build and a
-named assertion detecting the same change in both builds. A redirect
+every arm, an exact natural witness for that arm in each build and an
+assertion failure in the same named test for the same change in both
+builds. A redirect
 cannot stand in for a substitution. Unsupported arms and attributed
 patterns still need separate review. Check changes to the table with
 the corresponding source and fixtures, especially any cleanup effects.
@@ -774,7 +802,9 @@ Cases with any disk-heavy lead stay together on that worker. All distinct
 baselines finish before mutation begins. Workers serialize the snapshot replay,
 repeated hash checks on copied resource proofs, resource space tests,
 interrupted compaction retries and native maintenance workloads.
-The wait happens before launch. Each
+Four particularly expensive tests run alone within a runner. These check
+maintenance build inputs, owner quota copies, controller copyback and
+large-edit refusal. The wait happens before launch. Each
 child keeps the same deadline and cleanup checks. This coordination does
 not extend across processes. Run one invocation per family and profile
 at a time. On a busy machine run debug and release
@@ -783,8 +813,14 @@ the same disk. Keep the deadline unchanged on retries.
 
 ### Preview open decisions in a fixture group
 
-For quick feedback after editing a shared helper, run a fresh search
-for open decisions in one target. It works before or after a commit.
+The [current ledger](qualification.md) has no open Tier A decisions.
+Use [incremental verification](#incremental-development-checks) or
+`preview_pinned` for an existing binding. Open-only examples below
+require an inventory with an eligible G record in the selected scope.
+They fail on an empty selection, even after a helper edit.
+
+When a new decision enters the queue, run a fresh search for open
+decisions in one target before or after a commit.
 
 ```sh
 WDB_PREVIEW_TARGET=xtask::xtask \
@@ -812,7 +848,8 @@ compares the current fixtures with `HEAD`, including staged changes.
 It resolves test names against the instrumented target's libtest list.
 For edits limited to unpinned tests, it observes those inputs first.
 If they yield no eligible trial, it observes the target to find
-complementary inputs. A failed control stops the preview.
+complementary inputs. An edit limited to unpinned tests can still leave
+no eligible trials. A failed control stops the preview.
 For edits to pinned tests it observes the whole target once and
 checks all their bindings, including those for other source files.
 New files, helper edits, removed tests and ambiguous names widen the
@@ -848,7 +885,15 @@ names or an empty selection trigger the whole target. The digest includes
 tracked source and modes, fixture scaffolding, manifests, instrumentation,
 operators, supervisor, expected ledger and inventory inputs, Cargo and
 rustc versions, build environment and Cargo configuration. A changed
-dependency broadens the preview. Missing required files, stale ledger
+dependency broadens the preview. References to an edited test in other
+tracked Rust fragments, local Cargo patches, configured replacement
+directories and compiler overrides also trigger a whole-target run.
+Cargo graphs with native linkage also broaden, except for the pinned
+ring build from locked sources. In particular, the SQLite comparator
+always gets a whole-target preview because its system library can change
+without a checkout edit.
+The timing switch alone leaves the selection unchanged.
+Missing required files, stale ledger
 bindings, mid-run input drift or a failing trial stop it. The selector
 does not track every external input to arbitrary test code. Run the
 whole campaign for qualification.
@@ -881,7 +926,9 @@ replay ignore the preview selector and timing option.
 All three automatic previews share a fresh observation and a supervisor build across
 three sequential passes. Each pass recreates a clean checkout at the
 same path because the supervisor resolves its build-time workspace.
-Run only one of these previews per partition and profile at a time.
+Run only one fresh preview per checkout and build profile at a time.
+All targets and partitions share the same observation directory for
+that profile, including the standard and Linux quota partitions.
 Each trial still has its own child process. The preview prints the
 selection, pin counts and open trials. It cannot qualify an entry or
 certify changes to the runner or production code. Repeat for each
@@ -907,6 +954,8 @@ in memory. Its propagation search uses the local profile's fresh leads.
 Full campaigns rank leads from the same debug observation in both profiles
 and still require separate full observations, comparisons and pinned replays.
 
+The next two examples require eligible open sites. For a closed queue
+use the `preview_pinned` example that follows them.
 To try a small set of inputs for open sites, pass comma-separated exact
 test names in `WDB_PREVIEW_INPUTS`. Each runs in its own process. For
 example, check the nested JSON reader without running every xtask test.
@@ -976,10 +1025,12 @@ cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/
 The [queue builder](../tools/decision-inventory/tests/trace/queue.rs)
 writes `review-queue.tsv` beside the candidate files. Each open decision
 has one row with its owner, both trial states, missing natural outcomes
-in each build and any proposed binding. For loops it takes only the
-bounded second-item contract. For `?` it takes only the owner-return
-contract. An assertion candidate for either site cannot replace that
-evidence or earn duplicate credit.
+in each build and any proposed binding. Loops require the bounded
+second-item contract. For `?` the queue prefers the owner-return
+contract. If that proposal is absent, it can accept a paired assertion
+with both `reject/0` and `accept/1` controls and complete natural
+outcomes in both profiles. A single assertion cannot substitute for the
+pair. Each site receives at most one proposal.
 
 | Action | Next step |
 | --- | --- |
@@ -994,8 +1045,10 @@ evidence or earn duplicate credit.
 The queue checks the source, probe, runner, host and observation digests
 and matches each proposal to its exact test in both sets of trials.
 For arm redirects it requires the corresponding arm, for propagation a
-successful operand and for loops exhaustion after multiple items. It has
-no authority to edit ledgers. Reconciliation and exact replay still apply.
+successful operand and for ordinary loops exhaustion after multiple items.
+The two `break-0` sites instead require the designated pressure fixture
+to reach later items without exhaustion. The queue cannot edit ledgers.
+Reconciliation and exact replay still apply.
 
 The same command writes three more files for each partition.
 
@@ -1047,13 +1100,30 @@ checks first so the review matches the current checkout.
 
 ## Bounded loop replay
 
-The [loop ledger](decisions/tooling-loops.md) requires a natural multiple-item
-exhaustion, bounded prefix trials and a full run where the original test
+The [loop ledger](decisions/tooling-loops.md) normally requires a natural
+multiple-item exhaustion, bounded prefix trials and a full run where the original test
 detects the omitted second item. The five prefix trials check the original
 body's entry counts and positions. They normally stop at loop completion. The final
 omission trial runs without this stop. A probe assertion alone cannot
 qualify a loop. Review empty and singleton reachability, malformed inputs
 and other effects independently.
+
+Two resource tests have a different success condition. Both must break
+on a real refusal before exhausting the range. `break-0` is restricted
+to their exact sites and fixtures. The natural run must witness first
+and later items, then break after more than two entries with equal pull
+and entry counts. The five prefix trials still apply. A separate full
+omission must fail a workload assertion. The fixtures record actual
+draft ordinals and key attempts. A break cannot replace exhaustion for
+any other loop.
+
+For nine [synchronization loops](../tools/decision-inventory/tests/trace/sync_inputs.rs),
+cleanup guards discharge outstanding sends and joins on omission and
+prefix unwind. The observer distinguishes explicit completion from
+cleanup. Only three post-barrier soak sites may select a named worker.
+One worker claims the trial and the caller observes its outcome after
+joining. The stop control can request an early stop and cannot suppress
+a real stop.
 
 Some loops validate an ordered sequence. Omitting item one can make the
 body reject item two before the iterator gets another request.
@@ -1108,6 +1178,11 @@ test names and results across profiles. Review the proposed bindings in
 `target/r1/tier-a/loop-candidates.json`. Failed copies use `checkout-loops`.
 
 ## Propagation at a function boundary
+
+The ABI lookup fixture admits one exact unsafe method body for
+propagation replay. It preserves the original lookup and can inject
+an error only after success. Genuine errors pass through unchanged.
+No control constructs a library symbol or calls a fabricated pointer.
 
 Use the [propagation ledger](decisions/tooling-propagation.md) for a
 specific question. When a successful operand of `?` is replaced by an

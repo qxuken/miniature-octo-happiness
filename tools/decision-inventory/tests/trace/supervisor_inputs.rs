@@ -1,5 +1,51 @@
 //! Replace the Unix supervisor's OS boundaries in the disposable test copy.
 //! Use equal-width identifiers even inside expressions with nested probes.
+use sha2::{Digest, Sha256};
+
+// The scripted closure runs synchronously in the parent and has no real
+// syscalls. Keep the original registration byte-for-byte outside every
+// decision span for tests that actually launch a child.
+fn registration(src: &str) -> &str {
+    let start = src
+        .find("unsafe {\n            command.pre_exec(move ||")
+        .unwrap();
+    let end = start + src[start..].find("\n        let mut child =").unwrap();
+    let block = &src[start..end];
+    assert_eq!(
+        format!("{:x}", Sha256::digest(block)),
+        "5fe41f6677ca41b98f5286a4c3094b6365edce03a410773a44c8b681c037bc37",
+        "review the native setup and parent-only transcript together"
+    );
+    block
+}
+
+pub(super) fn native_setup(src: &str) -> String {
+    let block = registration(src);
+    format!("\nfn native_setup(command: &mut Command, file_limit: Option<u64>) {{\n{block}\n}}\n")
+}
+
+fn parent_setup(src: &str) -> String {
+    let block = registration(src);
+    let mut parent = block.to_owned();
+    for (original, replacement) in [
+        (
+            "unsafe {\n            command.pre_exec(move || {",
+            "{ setup_call(&mut command,file_limit,move || {",
+        ),
+        ("libc::setsid()", "tape::setsid()"),
+        ("libc::setrlimit(", "tape::setrlimit("),
+        ("io::Error::last_os_error()", "tape::error()"),
+    ] {
+        assert!(replacement.len() <= original.len());
+        parent = parent.replace(
+            original,
+            &format!("{replacement:width$}", width = original.len()),
+        );
+    }
+    assert!(!parent.contains("pre_exec") && !parent.contains("unsafe"));
+    src.replacen(block, &parent, 1)
+}
+
 pub(super) fn capture(src: &str) -> String {
     // Only fixtures installing a private transcript take the Windows path.
     // Avoid compiling a real spawn in that branch, even for a changed test.
@@ -41,7 +87,7 @@ pub(super) fn adapt(src: &str) -> String {
     let (body, tests) = src
         .split_once("    #[cfg(test)]\n    mod controls {")
         .unwrap();
-    let mut out = body.to_owned();
+    let mut out = parent_setup(body);
     // The registration test controls OS return values, never receipt of a
     // real signal. The original calls remain lazy for native observations.
     let start = out.find("    fn exited(pid:").unwrap();
@@ -187,6 +233,16 @@ pub(super) fn adapt(src: &str) -> String {
 fn supervisor_transcript_requires_known_boundaries_and_fixed_offsets() {
     let src = include_str!("../../../../xtask/src/supervise.rs");
     let adapted = adapt(src);
+    assert!(native_setup(src).contains(registration(src)));
+    assert!(!adapted.contains("command.pre_exec(move ||"));
+    assert!(
+        std::panic::catch_unwind(|| adapt(&src.replacen(
+            "libc::setsid() < 0",
+            "libc::setsid() > 0",
+            1
+        )))
+        .is_err()
+    );
     assert!(syn::parse_file(&adapted).is_ok());
     let offsets = |s: &str| s.match_indices('?').map(|(i, _)| i).collect::<Vec<_>>();
     assert_eq!(offsets(src), offsets(&adapted));

@@ -103,6 +103,7 @@ mod soak {
     }
     pub(super) struct WriterFailure;
     pub(super) fn put(mut tx: weekend_db::Transaction<'_>, writer: u8, writes: u64) {
+        sync_readers::update();
         tx.commit().unwrap();
         // Only the failure fixture selects one write. Both writers pass the
         // real barrier, commit their paired keys and reach their last write.
@@ -134,6 +135,7 @@ mod soak {
             key: &[u8],
         ) -> weekend_db::Result<Option<Value>> {
             let value = self.get(c, key)?;
+            sync_readers::observe();
             READS.with_borrow_mut(|reads| {
                 if let Some(r) = reads {
                     r.push((self.revision(), key.try_into().unwrap()));
@@ -274,6 +276,16 @@ mod tests_local {
     }
 
     #[test]
+    fn paired_workers_stop_after_complete_reads() {
+        sync_readers::TRACK.set(true);
+        exercise(false, 1, 1);
+        assert_eq!(
+            sync_readers::JOINS.take(),
+            2,
+            "both stopped readers explicitly joined"
+        );
+    }
+    #[test]
     fn stop_at_duration_before_round_cap() {
         exercise(false, 2, 3);
     }
@@ -358,5 +370,149 @@ mod tests_local {
         assert!(fs::read(&file).unwrap() == before);
         assert_eq!(soak::CHECKED.take(), before.len());
         assert!(!file.with_extension("before").exists());
+    }
+}
+
+// Use a named worker only for this one-round transcript. The clock still
+// advances at the real output boundary and every stop load reads the atomic.
+#[cfg(all(test, unix))]
+use sync_readers::{Signal, TrackPair, Workers};
+#[cfg(all(test, unix))]
+mod sync_readers {
+    use super::*;
+    use std::{cell::Cell, thread};
+
+    thread_local! {
+        pub(super) static TRACK:Cell<bool>=const{Cell::new(false)};
+        pub(super) static JOINS:Cell<usize>=const{Cell::new(0)};
+        static READ_KEYS:Cell<usize>=const{Cell::new(0)};
+        static WRITTEN:Cell<usize>=const{Cell::new(0)};
+        static UPDATES:Cell<usize>=const{Cell::new(0)};
+        static LAST:Cell<Option<bool>>=const{Cell::new(None)};
+    }
+    pub(super) fn observe() {
+        if TRACK.get() {
+            READ_KEYS.set(READ_KEYS.get() + 1);
+        }
+    }
+    pub(super) fn update() {
+        if TRACK.get() {
+            assert_eq!(WRITTEN.take(), 2, "both sides of each transaction");
+            UPDATES.set(UPDATES.get() + 1);
+        }
+    }
+    pub(super) trait TrackPair {
+        fn add(
+            &mut self,
+            id: weekend_db::CollectionId,
+            key: &[u8],
+            value: &Value,
+        ) -> weekend_db::Result<()>;
+    }
+    impl TrackPair for weekend_db::Transaction<'_> {
+        fn add(
+            &mut self,
+            id: weekend_db::CollectionId,
+            key: &[u8],
+            value: &Value,
+        ) -> weekend_db::Result<()> {
+            self.put(id, key, value)?;
+            if TRACK.get() {
+                WRITTEN.set(WRITTEN.get() + 1);
+            }
+            Ok(())
+        }
+    }
+    pub(super) struct Signal {
+        stop: AtomicBool,
+        sampled: AtomicBool,
+    }
+    impl Signal {
+        pub(super) fn new(initial: bool) -> Self {
+            Self {
+                stop: AtomicBool::new(initial),
+                sampled: AtomicBool::new(false),
+            }
+        }
+        pub(super) fn load(&self, ordering: Ordering) -> bool {
+            let value = self.stop.load(ordering);
+            if TRACK.get() {
+                LAST.set(Some(value));
+                self.sampled.store(true, Ordering::Relaxed);
+                assert_eq!(READ_KEYS.take(), 4, "two complete pairs per observation");
+            }
+            value
+        }
+        pub(super) fn store(&self, value: bool, ordering: Ordering) {
+            // Select a schedule with at least one read before stopping.
+            // If a worker fails before sampling, always signal stop anyway.
+            if TRACK.get() {
+                let start = Instant::now();
+                while !self.sampled.load(Ordering::Relaxed)
+                    && start.elapsed() < Duration::from_secs(2)
+                {
+                    thread::yield_now();
+                }
+            }
+            self.stop.store(value, ordering);
+        }
+    }
+
+    type Handle<'s> = thread::ScopedJoinHandle<'s, ()>;
+    pub(super) trait Workers<'s> {
+        fn watch(&'s self, task: impl FnOnce() + Send + 's) -> Handle<'s>;
+        fn write(&'s self, task: impl FnOnce() + Send + 's) -> Handle<'s>;
+    }
+    impl<'s, 'e> Workers<'s> for thread::Scope<'s, 'e> {
+        fn watch(&'s self, task: impl FnOnce() + Send + 's) -> Handle<'s> {
+            if !TRACK.get() {
+                return self.spawn(task);
+            }
+            thread::Builder::new()
+                .name(thread::current().name().unwrap().to_owned())
+                .spawn_scoped(self, move || {
+                    TRACK.set(true);
+                    task();
+                    assert_eq!(
+                        LAST.get(),
+                        Some(true),
+                        "reader exited without observing stop"
+                    );
+                })
+                .unwrap()
+        }
+        fn write(&'s self, task: impl FnOnce() + Send + 's) -> Handle<'s> {
+            if !TRACK.get() {
+                return self.spawn(task);
+            }
+            thread::Builder::new()
+                .name(thread::current().name().unwrap().to_owned())
+                .spawn_scoped(self, move || {
+                    TRACK.set(true);
+                    task();
+                    assert_eq!(UPDATES.take(), 2, "both paired updates per writer");
+                })
+                .unwrap()
+        }
+    }
+    impl Cleanup for Handle<'_> {
+        fn cleanup(self) {
+            let _ = self.join();
+        }
+    }
+    impl Pending<Handle<'_>> {
+        pub(super) fn join(self) -> thread::Result<()> {
+            let result = self.take().join();
+            if TRACK.get() {
+                // As with writers, preserve the original payload, including
+                // a bounded-prefix return. All other readers are still joined.
+                if let Err(e) = result {
+                    std::panic::resume_unwind(e)
+                }
+                JOINS.set(JOINS.get() + 1);
+                return Ok(());
+            }
+            result
+        }
     }
 }

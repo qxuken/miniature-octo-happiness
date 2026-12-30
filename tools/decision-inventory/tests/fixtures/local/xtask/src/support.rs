@@ -14,6 +14,28 @@ fn report_retirement(path: &Path, error: &anyhow::Error) {
 #[cfg(all(test, unix))]
 mod tests_local {
     use super::*;
+
+    #[test]
+    fn windows_controller_capture_validates_the_command_before_private_execution() -> Result<()> {
+        let dir = Scratch::new(&env::temp_dir(), "capture-script")?;
+        let mut context = Run::new(dir.path().to_owned());
+        context.env.clear();
+        windows_controller(|| {
+            assert_eq!(
+                context.capture_private(&[]).unwrap_err().to_string(),
+                "empty command"
+            );
+            assert!(context.commands.is_empty());
+            assert_eq!(
+                context.capture_private(&cmd(["ok"])).ok().as_deref(),
+                Some(&b"sample"[..])
+            );
+            assert_eq!(context.commands, vec![serde_json::json!(["ok"])]);
+        });
+        assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+        Ok(())
+    }
+
     #[test]
     fn active_scratch_retires_on_drop_but_explicit_keep_preserves_it() -> Result<()> {
         let owner = Scratch::new(&env::temp_dir(), "owner")?;
@@ -234,4 +256,30 @@ mod shot {
         PLAN.take();
         (result, LOG.take())
     }
+}
+
+// This switch belongs to private transcripts, independent of the compile
+// target and the platform advertised by an individual command plan.
+#[cfg(all(test, unix))]
+thread_local! {
+    static WINDOWS_CONTROLLER: std::cell::Cell<bool> = const {std::cell::Cell::new(false)};
+}
+#[cfg(all(test, unix))]
+pub(crate) fn win() -> bool {
+    WINDOWS_CONTROLLER.get()
+}
+#[cfg(all(test, unix))]
+pub(crate) fn windows_controller<T>(f: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            WINDOWS_CONTROLLER.set(self.0);
+        }
+    }
+    let _restore = Restore(WINDOWS_CONTROLLER.replace(true));
+    f()
+}
+#[cfg(all(test, unix))]
+fn deadline() -> Option<std::time::Instant> {
+    None
 }

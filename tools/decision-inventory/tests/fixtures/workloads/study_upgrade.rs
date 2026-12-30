@@ -276,6 +276,12 @@ esac
     fn native_execution_error_prevents_publication_of_the_worker_copy() {
         verify_upgrade(false, true);
     }
+
+    #[test]
+    fn windows_controller_records_the_runtime_before_the_worker_publishes() {
+        crate::support::windows_controller(|| verify_upgrade(false, false));
+    }
+
     fn verify_upgrade(container: bool, change_binary: bool) {
         use crate::serialization_scale::offline_tools::script;
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-archives").unwrap();
@@ -387,6 +393,10 @@ esac
         }
         let copy = output.join("result");
         let receipt = delivery::read_json(&copy.join("evidence.json")).unwrap();
+
+        if win() {
+            assert_eq!(receipt["offline_runtime"], "runtime");
+        }
         let hash = receipt["fixture_sha256"].as_str().unwrap();
         assert_eq!(
             control["worker_sha256"],
@@ -428,5 +438,30 @@ esac
             let proof = delivery::read_json(&work.join("result/evidence.json")).unwrap();
             crate::expect_filesystem_receipt(&proof, &dunce::canonicalize(work).unwrap());
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+use crate::support::win;
+#[cfg(all(test, unix))]
+impl Campaign<'_> {
+    // Record the request in the worker transcript. No native ACL call.
+    fn restrict_directories(&mut self, dirs: &[(&str, &Path)]) -> Result<()> {
+        let runtime = self.output.parent().unwrap().join("runtime");
+        ensure!(
+            dirs == [("runtime", runtime.as_path())] && runtime.is_dir(),
+            "worker runtime must already exist"
+        );
+        ensure!(
+            self.evidence["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["name"].as_str().unwrap())
+                .eq(["source", "dirty"]),
+            "runtime must be restricted before execution"
+        );
+        self.evidence["offline_runtime"] = json!(dirs[0].0);
+        Ok(())
     }
 }

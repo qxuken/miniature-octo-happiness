@@ -10,14 +10,20 @@ check retry destinations and serialized row contents in private test
 executables. Neither issues a native device receipt.
 
 Each E row binds a target, original source span, zero-based invocation
-ordinal and exact unit test. Both build profiles must naturally exhaust
-that loop after at least two items in the selected test. An unmodified
-baseline must pass. Replay selects the first such invocation by ordinal.
+ordinal and exact unit test. An unmodified baseline must pass. Ordinarily
+both profiles must naturally exhaust the loop after at least two items.
+Replay selects the first such invocation by ordinal.
+
+The two `break-0` pressure fixtures require a real refusal before
+exhaustion. Each must see first and later items, then break after more
+than two entries with equal pull and entry counts. Neither receives
+natural exhaustion credit. Both still require all five bounded trials
+and a failing workload assertion on the full second omission.
 
 In three fresh processes the original iterator is limited to zero, one
 and two items. A probe records pulls, body entries and the first delivered
-position. It must see exhaustion and fall through the loop. An early
-return or break earns no credit. Two more runs pull two items and suppress
+position. Each bounded prefix must exhaust and fall through the loop.
+An early return or break in a prefix earns no credit. Two more runs pull two items and suppress
 delivery of the first or second item. Normally both fail the probe assertion
 with the expected counts and position. For these five bounded runs only,
 the fixture unwinds on completion and checks the private observation at
@@ -196,6 +202,7 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | `src/storage/replacement.rs` | `758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf` |
 | `xtask/src/delivered_faults.rs` | `adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861` |
 | `fuzz/src/foreign.rs` | `f905795854b2abf39ed250b5931a879bd4b6afbdada9498188a4cd96fad648f9` |
+| `tools/atomic-model/src/main.rs` | `c1f7d1dbc214e94b68c0b32b8953dded87711d13c42b1346e9fc100a903e1ad2` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -876,13 +883,13 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | xtask::xtask | xtask/src/study_upgrade.rs:348:9–348:12 | 12493..12496 | for_iteration | worker | next-0=study_upgrade::tests_local::runtime_retirement_failure_preserves_any_prior_worker_failure |
 | E | weekend-replicate::live_month | apps/weekend-replicate/examples/live_month/native.rs:147:5–147:8 | 5039..5042 | for_iteration | send | ordered-0-5bf36bd9ebf17f43dfbb74ff5f0a974c347c8c909b2efcd5c01e11d0b0394348=native::tests_local::retained_days_reopen_after_lost_reply_and_final_catch_up |
 | E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:630:5–630:8 | 21991..21994 | for_iteration | concurrent | prefix-0=breadth::tests_local::concurrent_retry_publishes_the_complete_disjoint_range_after_reopening |
-| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:704:5–704:8 | 24621..24624 | for_iteration | run | ordered-0-987d4ae6fffab50d1a1fc5710536ace75086c89b6986a7200db5a44ed9337a01=breadth::tests_local::near_limit_copy_phases_preserve_the_retained_value |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:704:5–704:8 | 24621..24624 | for_iteration | run | ordered-0-c7e85bc65a9c42aa12511b29c89f1dc787de5320bf5910a77299e31aa6b92a90=breadth::tests_local::near_limit_copy_phases_preserve_the_retained_value |
 | E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:127:5–127:8 | 3506..3509 | for_iteration | seed | ordered-0-ddc9ab3573f73a4a38b9fc7b6bd45627e1bc506f567c334fed60b1e49d437056=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
 | E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:146:5–146:8 | 4193..4196 | for_iteration | seed | ordered-0-f2b20ca672e9ab4c5b2ffae2afa9a5a7ca1fe0fff2161f80be3d8b938aef04d7=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
 | E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:314:5–314:8 | 9564..9567 | for_iteration | retry_torn_append | prefix-0=breadth::tests_local::torn_tail_retries_before_at_and_after_the_last_aligned_fit |
 | E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:460:5–460:8 | 15042..15045 | for_iteration | native | ordered-0-c0950e69ec6eff5c52ffd7d9df774ae88a89b12276e99f8f382f30fe8c18e47b=tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots |
 | E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:480:5–480:8 | 15604..15607 | for_iteration | native | ordered-0-1f8bc7ff64bb3add773668ebb18be8292e9d0c0db95e122f6dd3d30916f78281=tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots |
-| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:530:5–530:8 | 17352..17355 | for_iteration | native | ordered-0-987d4ae6fffab50d1a1fc5710536ace75086c89b6986a7200db5a44ed9337a01=tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:530:5–530:8 | 17352..17355 | for_iteration | native | ordered-0-c7e85bc65a9c42aa12511b29c89f1dc787de5320bf5910a77299e31aa6b92a90=tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots |
 | E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:163:5–163:8 | 5579..5582 | for_iteration | nested_case | ordered-0-e041a877296a4364b580244d944e6b72a2e817c1d108ebff38b2a95e3fcb5986=tests_local::nested_pressure_rejects_the_draft_and_compacts_the_other_copy |
 | E | weekend-serialization-scale::weekend-serialization-scale | tools/serialization-scale/src/main.rs:76:5–76:8 | 2685..2688 | for_iteration | main | ordered-0-5f7b5a649b57da4dd04b5d2449e72a7763ee5ddb30377a0fe6bf8ed01338a260=tests_local::both_width_modes_check_every_epoch_and_copy |
 | E | xtask::xtask | xtask/src/coordinator_recovery.rs:143:9–143:12 | 4792..4795 | for_iteration | validate | ordered-0-887dfb621e0c429b893b1d52a6fef733cee36a32756a80aeb95f1e73e29a2ac2=coordinator_recovery::tests_workloads::replay_moves_both_products_out_of_each_build_and_refuses_incomplete_schedules |
@@ -902,3 +909,14 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/foreign.rs:51:9–51:12 | 1730..1733 | for_iteration | ffi_ops | prefix-0=foreign::tests_local::owner_lifecycle_and_exact_operation_trace |
 | E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/foreign.rs:149:9–149:12 | 6434..6437 | for_iteration | ffi_ops | prefix-0=foreign::tests_local::owner_lifecycle_and_exact_operation_trace |
 | E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/foreign.rs:152:9–152:12 | 6551..6554 | for_iteration | ffi_ops | prefix-0=foreign::tests_local::owner_lifecycle_and_exact_operation_trace |
+| E | weekend-atomic-model::weekend-atomic-model | tools/atomic-model/src/main.rs:85:9–85:12 | 2755..2758 | for_iteration | main | prefix-0=tests_local::shared_release |
+| E | weekend-native-soak::weekend-native-soak | tools/soak/src/main.rs:203:29–203:32 | 7113..7116 | for_iteration | main | prefix-0=tests_local::paired_workers_stop_after_complete_reads |
+| E | weekend-native-soak::weekend-native-soak | tools/soak/src/main.rs:228:29–228:32 | 8240..8243 | for_iteration | main | prefix-0=tests_local::paired_workers_stop_after_complete_reads |
+| E | weekend-native-soak::weekend-native-soak | tools/soak/src/main.rs:232:33–232:36 | 8503..8506 | for_iteration | main | prefix-0=tests_local::paired_workers_stop_after_complete_reads |
+| E | weekend-native-soak::weekend-native-soak | tools/soak/src/main.rs:247:13–247:16 | 9102..9105 | for_iteration | main | prefix-0=tests_local::paired_workers_stop_after_complete_reads |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:823:13–823:16 | 27431..27434 | for_iteration | faults | prefix-0=tiny_faults::tests_local::faults_recover_one_writer_and_keep_the_bookmark_across_all_eight_outcomes |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:844:13–844:16 | 28306..28309 | for_iteration | faults | prefix-0=tiny_faults::tests_local::faults_recover_one_writer_and_keep_the_bookmark_across_all_eight_outcomes |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:884:13–884:16 | 29830..29833 | for_iteration | faults | prefix-0=tiny_faults::tests_local::faults_recover_one_writer_and_keep_the_bookmark_across_all_eight_outcomes |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:887:13–887:16 | 29918..29921 | for_iteration | faults | prefix-0=tiny_faults::tests_local::faults_recover_one_writer_and_keep_the_bookmark_across_all_eight_outcomes |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:379:5–379:8 | 12849..12852 | for_iteration | large_case | break-0=tests_local::sparse_tail_rejects_the_tenth_key_and_preserves_all_eight_bookmarks |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:214:5–214:8 | 7371..7374 | for_iteration | nested_case | break-0=tests_local::nested_pressure_rejects_the_draft_and_compacts_the_other_copy |

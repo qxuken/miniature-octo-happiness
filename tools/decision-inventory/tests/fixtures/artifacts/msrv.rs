@@ -4,6 +4,50 @@ mod tests_artifacts {
     use crate::coverage::tests_artifacts::{fixture, script};
 
     #[test]
+    fn linux_controller_requires_explicit_native_ext4_before_compiler_selection() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "mount-script")?;
+        let root = tmp.path();
+        let mut driver = fixture(root)?;
+        driver
+            .env
+            .insert(path("MACHINE"), path(std::env::consts::ARCH));
+        fs::write(root.join("Cargo.toml"), "[package]\nrust-version='1.100'")?;
+        script(
+            &root.join("bin/uname"),
+            r#"case "$1" in -a) echo kernel;; -m) printf '%s' "$MACHINE";; *) exit 17;; esac"#,
+        )?;
+        script(
+            &root.join("bin/findmnt"),
+            r#"test "$1" = --json
+test "$4" = --target
+test -d "$5"
+echo '{"filesystems":[{"fstype":"other"}]}'"#,
+        )?;
+        let output = root.join("result");
+        let result = crate::support::with_host("linux", || {
+            run(
+                &driver,
+                Options {
+                    output: output.clone(),
+                    odin: false,
+                    isolated: false,
+                },
+            )
+        });
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "native ext4 runtime required"
+        );
+        let receipt: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+        assert_eq!(receipt["passed"], false);
+        assert_eq!(
+            receipt["commands"].as_array().unwrap().last().unwrap()["name"],
+            "mount"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn windows_trace_binds_the_imported_dll_and_the_optional_odin_identity() -> Result<()> {
         for odin in [false, true] {
             let tmp = Scratch::new(&std::env::temp_dir(), "minimum-receipt")?;
@@ -282,4 +326,15 @@ esac"#,
         assert_eq!(cmds.last().unwrap()["name"], "machine");
         Ok(())
     }
+}
+
+#[cfg(all(test, unix))]
+use crate::support::win;
+#[cfg(all(test, unix))]
+fn linux() -> bool {
+    crate::support::os_is("linux")
+}
+#[cfg(all(test, target_os = "linux"))]
+fn offline_volume(_: &Path) -> Result<Value> {
+    anyhow::bail!("no macOS receipt on Linux")
 }

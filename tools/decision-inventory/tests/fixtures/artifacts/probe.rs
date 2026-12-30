@@ -400,6 +400,21 @@ exec /bin/cp "$FIXTURE/bin/ok" "$2""#,
     #[test]
     #[cfg(target_os = "macos")]
     fn offline_tool_selection_preserves_the_archive_before_a_failed_build() -> Result<()> {
+        check_arch(std::env::consts::ARCH)
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn offline_tool_selection_uses_the_other_architecture_archive() -> Result<()> {
+        let arm = !cfg!(target_arch = "aarch64");
+        let old = ARM.replace(arm);
+        let result = check_arch(if arm { "aarch64" } else { "x86_64" });
+        ARM.set(old);
+        result
+    }
+
+    #[cfg(target_os = "macos")]
+    fn check_arch(arch: &str) -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "probe-selection")?;
         let root = tmp.path();
         let driver = fixture(root)?;
@@ -418,7 +433,6 @@ rcs) test -f "$3"; echo fixture-stop >&2; exit 7 ;;
 esac"#,
             )?;
         }
-        let arch = std::env::consts::ARCH;
         let archive = root.join(format!(
             "vendor/wgpu/lib/wgpu-macos-{arch}-release/lib/libwgpu_native.a"
         ));
@@ -532,4 +546,13 @@ esac"#,
         assert_eq!(c.evidence["results"].as_array().unwrap().len(), 2);
         Ok(())
     }
+}
+
+#[cfg(all(test, unix))]
+thread_local! {
+    static ARM: std::cell::Cell<bool> = const { std::cell::Cell::new(cfg!(target_arch = "aarch64")) };
+}
+#[cfg(all(test, unix))]
+fn arm64() -> bool {
+    ARM.get()
 }

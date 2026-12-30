@@ -67,6 +67,39 @@ mod tests_local {
             assert_eq!(flags, command);
         }
     }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn offline_guest_dispatch_returns_before_normal_commands() {
+        let guest = Cli {
+            task: Task::QuotaGuest(quota_guest::Options { uid: 1001 }),
+        };
+        let result = execute(guest);
+        assert_eq!(quota_guest::RECEIVED.take(), Some(1001));
+        assert!(result.is_ok(), "{result:#?}");
+        assert_eq!(TRACKED.take(), None);
+    }
+}
+
+// The guest itself is Linux-only. Use a copyable opaque argument in the
+// private macOS checkout so suppressing an if-let binding can fall through.
+#[cfg(all(test, target_os = "macos"))]
+mod quota_guest {
+    #[derive(Clone, Copy, clap::Args)]
+    pub(super) struct Options {
+        pub(super) uid: u32,
+    }
+    thread_local! {
+        pub(super) static RECEIVED: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    }
+    pub(super) fn run(options: Options) -> anyhow::Result<()> {
+        assert_eq!(RECEIVED.replace(Some(options.uid)), None);
+        Ok(())
+    }
+}
+#[cfg(all(test, target_os = "macos"))]
+fn late_guest() -> Result<()> {
+    anyhow::bail!("early guest dispatch was skipped")
 }
 
 // Vary only worker argument construction. Each fixture uses a transcript

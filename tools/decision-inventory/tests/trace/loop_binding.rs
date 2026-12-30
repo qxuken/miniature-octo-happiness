@@ -2,6 +2,26 @@
 //! Each ordinal is an absolute call index within a fresh fixture process.
 pub const EXTRA: usize = 6;
 
+// These pressure workloads require a real refusal before the range ends.
+pub fn break_witness(id: &str) -> Option<&'static str> {
+    match id {
+        "weekend-resource-envelope::weekend-resource-envelope:tools/resource-envelope/src/main.rs:12849:12852:for_iteration" => {
+            Some("tests_local::sparse_tail_rejects_the_tenth_key_and_preserves_all_eight_bookmarks")
+        }
+        "weekend-resource-envelope::weekend-resource-envelope:tools/resource-envelope/src/main.rs:7371:7374:for_iteration" => {
+            Some("tests_local::nested_pressure_rejects_the_draft_and_compacts_the_other_copy")
+        }
+        _ => None,
+    }
+}
+
+pub fn matches_exit(id: &str, binding: &str, test: &str) -> bool {
+    match break_witness(id) {
+        Some(name) => binding == "break-0" && test == name,
+        None => !binding.starts_with("break-"),
+    }
+}
+
 pub fn ordinal(s: &str) -> Option<usize> {
     let n = s.parse::<usize>().ok()?;
     (n < usize::MAX / 10 - 1 && n.to_string() == s).then_some(n)
@@ -13,6 +33,7 @@ pub fn survivors(binding: &str) -> Option<usize> {
     let mut args = args.split('-');
     let first = ordinal(args.next()?)?;
     match op {
+        "break" if first == 0 && args.next().is_none() => Some(0),
         "prefix" if args.next().is_none() => Some(0),
         "ordered" | "caught" => {
             let hash = args.next()?;
@@ -50,6 +71,9 @@ fn later<'a>(first: usize, args: impl Iterator<Item = &'a str>, ordered: bool) -
 
 #[test]
 fn reject_aliases_and_unreplayable_call_sequences() {
+    assert_eq!(survivors("break-0"), Some(0));
+    assert_eq!(survivors("break-1"), None);
+    assert!(!matches_exit("other", "break-0", "fixture"));
     assert_eq!(survivors("calls-0-2"), Some(1));
     let hash = "a".repeat(64);
     assert_eq!(survivors(&format!("caught-0-{hash}")), Some(0));

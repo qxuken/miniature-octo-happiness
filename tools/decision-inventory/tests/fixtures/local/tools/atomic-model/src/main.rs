@@ -4,7 +4,15 @@ mod tests_local {
 
     #[test]
     fn shared_release() {
+        #[cfg(unix)]
+        JOINS.set(Some((0, 0)));
         main();
+        #[cfg(unix)]
+        {
+            let (explicit, cleanup) = JOINS.take().unwrap();
+            assert!(explicit > 0);
+            assert_eq!(cleanup, 0);
+        }
     }
 
     #[test]
@@ -103,4 +111,30 @@ thread_local! {
 fn handles(control: ffi::Control) {
     ffi::run(control);
     HANDLES_COMPLETED.set(Some(control == ffi::Control::None));
+}
+
+#[cfg(all(test, unix))]
+thread_local! {
+    static JOINS:std::cell::Cell<Option<(usize,usize)>>=const{std::cell::Cell::new(None)};
+}
+#[cfg(all(test, unix))]
+impl Cleanup for loom::thread::JoinHandle<()> {
+    fn cleanup(self) {
+        // The intentional relaxed-order failure is a separate model which
+        // already panics inside Loom. Never re-enter its scheduler on panic.
+        if let Some((explicit, cleanup)) = JOINS.get() {
+            let _ = self.join();
+            JOINS.set(Some((explicit, cleanup + 1)));
+        }
+    }
+}
+#[cfg(all(test, unix))]
+impl Pending<loom::thread::JoinHandle<()>> {
+    fn join(self) -> std::thread::Result<()> {
+        self.take().join()?;
+        if let Some((explicit, cleanup)) = JOINS.get() {
+            JOINS.set(Some((explicit + 1, cleanup)));
+        }
+        Ok(())
+    }
 }

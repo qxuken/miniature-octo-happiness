@@ -2,6 +2,21 @@
 mod tests_artifacts {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn windows_controller_selects_the_same_locked_rng_registry() {
+        let result = crate::support::windows_controller(windows_cases);
+        assert!(result.is_ok());
+        let data = result.unwrap();
+        let expected = windows_cases().unwrap();
+        assert_eq!(data.source_commit, expected.source_commit);
+        assert_eq!(data.source_sha256, expected.source_sha256);
+        assert_eq!(
+            data.cases.iter().map(|c| &c.name).collect::<Vec<_>>(),
+            expected.cases.iter().map(|c| &c.name).collect::<Vec<_>>()
+        );
+    }
+
     #[test]
     fn assertion_contracts_select_the_exact_rng_bytes_and_publication_status() -> Result<()> {
         // Read the raw registry to keep the very first assertion lookup
@@ -731,4 +746,13 @@ mod tests_local {
         assert!(!tmp.path().join("private").exists());
         Ok(())
     }
+}
+
+#[cfg(all(test, unix))]
+use crate::support::win;
+
+// In the Windows build super::inventory loads this registry.
+#[cfg(all(test, unix))]
+fn inventory() -> Result<Inventory> {
+    parse_inventory(include_str!("../tests/mutations-windows.json"))
 }

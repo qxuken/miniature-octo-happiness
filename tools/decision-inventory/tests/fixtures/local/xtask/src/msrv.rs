@@ -124,6 +124,7 @@ artifact-trace)
     test "$5" = "$FIXTURE/evidence/trace"
     /bin/mkdir "$5"
     /bin/cp "$FIXTURE/proof" "$5/evidence.json" ;;
+ windows-consumers) test "$2" = --library ;;
 abi-smoke) test "$#" = 2 ;;
 *) exit 1 ;;
 esac"#,
@@ -209,6 +210,34 @@ esac"#,
             );
         }
         Ok(receipt)
+    }
+
+    #[test]
+    fn windows_controller_checks_native_consumers_for_each_profile() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "minimum-consumers")?;
+        let root = dunce::canonicalize(tmp.path())?;
+        let receipt = crate::support::windows_controller(|| replay(&root, false, false, false))?;
+        let rows = receipt["commands"].as_array().unwrap();
+        for profile in ["debug", "release"] {
+            let row = rows
+                .iter()
+                .find(|r| r["name"] == format!("{profile}-native-consumers"));
+            assert!(row.is_some(), "{profile}");
+            let lib = root
+                .join("evidence/build")
+                .join(profile)
+                .join("weekend_db.dll");
+            assert_eq!(
+                row.unwrap()["argv"],
+                json!([
+                    root.join("bin/xtask"),
+                    "windows-consumers",
+                    "--library",
+                    lib
+                ])
+            );
+        }
+        Ok(())
     }
 
     #[test]

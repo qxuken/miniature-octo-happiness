@@ -71,7 +71,7 @@ jobs:
             sudo apt-get install --yes --no-install-recommends libsqlite3-dev pkg-config
           fi
           cargo fetch --locked
-          for manifest in tools/decision-inventory fuzz tools/resource-envelope tools/serialization-scale tools/sqlite-baseline; do
+          for manifest in tools/decision-inventory fuzz tools/atomic-model tools/resource-envelope tools/serialization-scale tools/sqlite-baseline; do
             cargo fetch --locked --manifest-path "$manifest/Cargo.toml"
           done
           cargo fmt --manifest-path tools/decision-inventory/Cargo.toml -- --check

@@ -124,6 +124,13 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 3,
             );
             change("match db.bytes(&input)", "match db.fill( &input)", 1);
+            change("for _ in 0..512", "for n in 0..512", 1);
+            change(
+                "let mut draft = db.begin();",
+                "let mut draft=step(&db,n);",
+                1,
+            );
+            change("db.bytes(&bytes(key,", "db.bytes(&trial(key,", 1);
             change(", LARGE_BYTES)", ", item_len())", 2);
             change("LARGE_BYTES as u64", "item_len() as u64", 2);
             change(
@@ -552,6 +559,12 @@ fn model_calls(file: &str) -> &'static [(&'static str, &'static str, usize)] {
         )],
         "fuzz/src/adversarial.rs" => &[("list.list_set(index,", "list.set_item(index,", 1)],
         "fuzz/src/crash.rs" => &[
+            ("clean.trace()", "clean.audit()", 1),
+            (
+                r#"panic!("commit must have three separate barriers")"#,
+                r#"issue!("commit must have three separate barriers")"#,
+                1,
+            ),
             (
                 "calibration.arm(usize::MAX, Fault::Error)",
                 "calibration.via(usize::MAX, Fault::Error)",

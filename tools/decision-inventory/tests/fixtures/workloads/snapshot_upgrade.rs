@@ -205,6 +205,10 @@ if test "$1" = -V;then echo cargo-fixture;exit 0;fi
 while test "$1" != --target-dir;do shift;done
 mkdir -p "$2/release"
 cp "$FIXTURES/cli" "$2/release/weekend-replicate"
+if test -f "$FIXTURES/credential"; then
+    cp "$FIXTURES/credential" "$2/librcgen.rlib"
+    printf '{"reason":"compiler-artifact","target":{"name":"rcgen"},"filenames":["%s/librcgen.rlib"]}\n' "$2"
+fi
 printf library > "$2/libcore.rlib"
 printf '{"reason":"compiler-artifact","target":{"name":"weekend_db"},"filenames":["%s/libcore.rlib"]}\n' "$2"
 "#,
@@ -334,11 +338,20 @@ echo "file_identity=$3 file_identity=$3"
     fn offline_upgrade_mirrors_each_reopened_image_and_repeats_only_revision_five() {
         verify_retry(true);
     }
+
+    #[test]
+    fn windows_controller_checks_credential_libraries_and_reopened_revisions() {
+        crate::support::windows_controller(|| verify_retry(false));
+    }
+
     fn verify_retry(remote: bool) {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "snapshot-retry").unwrap();
         let root = tmp.path();
         let mut context = prepare(root);
         let bin = root.join("transcripts");
+        if win() {
+            fs::write(bin.join("credential"), b"fixture").unwrap();
+        }
         if remote {
             context
                 .env
@@ -411,6 +424,14 @@ esac
         assert_eq!(result.as_ref().err().map(|err| format!("{err:#}")), None);
         let proof = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(proof["verified"], true);
+        if win() {
+            for name in ["historical", "current"] {
+                assert_eq!(
+                    proof["binaries"][name]["credential_rlib"],
+                    sha(&bin.join("credential")).unwrap()
+                );
+            }
+        }
         if remote {
             assert_eq!(proof["docker"]["cleanup_verified"], true);
             assert_eq!(proof["linux_sources_and_binaries_unchanged"], true);
@@ -679,3 +700,6 @@ printf '%s' "$2" > "$2/request"
         Ok(())
     }
 }
+
+#[cfg(all(test, unix))]
+use crate::support::win;

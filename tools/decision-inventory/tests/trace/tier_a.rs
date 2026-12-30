@@ -804,6 +804,42 @@ fn single_binding(d: &Value) -> bool {
 }
 
 fn platform_witness(d: &Value) -> Option<&'static str> {
+    if d["target"] == "weekend-resource-envelope::weekend-compound-resource"
+        && d["location"]["file"] == "tools/resource-envelope/src/compound.rs"
+        && d["owner"] == "faults"
+        && d["location"]["line"] == 864
+        && d["kind"] == "if"
+        && d["conditions"][0]["source"] == r#"name == "allocation""#
+    {
+        return Some("tiny_faults::tests_local::archived_caller_arms_only_the_allocation_commit");
+    }
+    if d["target"] == super::FUZZ
+        && d["location"]["file"] == "fuzz/src/crash.rs"
+        && d["owner"] == "commit_crash"
+        && d["location"]["line"] == 322
+        && d["kind"] == "let_else"
+    {
+        return Some(
+            "crash::tests_local::barrier_count_requires_three_syncs_before_fault_selection",
+        );
+    }
+    if d["target"] == "xtask::xtask"
+        && d["location"]["file"] == "xtask/src/main.rs"
+        && d["owner"] == "execute"
+        && d["location"]["line"] == 400
+        && matches!(d["kind"].as_str(), Some("if" | "pattern_test"))
+    {
+        return Some("tests_local::offline_guest_dispatch_returns_before_normal_commands");
+    }
+    if d["target"] == "xtask::xtask"
+        && d["location"]["file"] == "xtask/src/supervise.rs"
+        && d["owner"] == "execute_with"
+        && matches!(d["location"]["line"].as_u64(), Some(979 | 982 | 987))
+    {
+        return Some(
+            "supervise::unix::tests_local::setup_transcript_preserves_session_and_limit_order",
+        );
+    }
     if d["target"] != "xtask::xtask"
         || d["kind"] != "if"
         || !matches!(
@@ -885,6 +921,16 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
     }
     let inputs = d["conditions"].as_array().unwrap();
     let first = span(&inputs[0]);
+    if d["kind"] == "if" && super::sync_inputs::fixture(d).is_some() {
+        // Only stop early. A real stop must never be hidden from the reader.
+        assert_eq!(inputs[0]["source"], "stop.load(Ordering::Acquire)");
+        e.surround(
+            first,
+            "((".into(),
+            &format!(") || crate::__changes::selected({site},0))"),
+        );
+        return Some(("invert", 1));
+    }
     if pending_writer(d) {
         // After the release message only suppress a rejected commit.
         // Never initiate one, change the channels or omit a join.
@@ -1122,8 +1168,11 @@ fn prepare(
         let r = &review["records"][site];
         assert_eq!(r["id"], d["id"]);
         let probe_test = probe_guards::fixture(d);
+        let stop = (d["kind"] == "if")
+            .then(|| super::sync_inputs::fixture(d))
+            .flatten();
         if !scope().includes(r)
-            || (protected_region(d) && probe_test.is_none() && !pending_writer(d))
+            || (protected_region(d) && probe_test.is_none() && stop.is_none() && !pending_writer(d))
         {
             continue;
         }
@@ -1138,7 +1187,9 @@ fn prepare(
             continue;
         }
         let file = d["location"]["file"].as_str().unwrap();
-        let native = native_witness(d).or_else(|| platform_witness(d));
+        let native = stop
+            .or_else(|| native_witness(d))
+            .or_else(|| platform_witness(d));
         let allowed = |t: &str| {
             if let Some(expected) = super::allocator_inputs::fixture(d) {
                 return t == expected;
@@ -1348,6 +1399,47 @@ fn prepare(
         }
     }
     (cases, originals)
+}
+
+// Resolve the executable from this invocation. An explicit Cargo build
+// target adds a directory level and can leave an older host binary behind.
+fn supervisor_executable(stdout: &[u8]) -> PathBuf {
+    let mut paths = std::str::from_utf8(stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| {
+            let v: Value = serde_json::from_str(line).unwrap();
+            if v["reason"] == "compiler-artifact"
+                && v["target"]["name"] == "xtask"
+                && v["target"]["kind"] == json!(["bin"])
+                && v["profile"]["test"] == false
+            {
+                v["executable"].as_str().map(PathBuf::from)
+            } else {
+                None
+            }
+        });
+    let path = paths.next().expect("missing xtask executable");
+    assert!(paths.next().is_none(), "ambiguous xtask executable");
+    path
+}
+
+#[test]
+fn supervisor_uses_the_single_reported_binary_even_with_an_explicit_target() {
+    let path = "out/aarch64-apple-darwin/debug/xtask";
+    let row = json!({"reason":"compiler-artifact","target":{"name":"xtask","kind":["bin"]},
+        "profile":{"test":false},"executable":path,"fresh":true});
+    let mut test = row.clone();
+    test["profile"]["test"] = json!(true);
+    test["executable"] = json!("out/debug/xtask");
+    let stream = format!("{test}\n{row}\n");
+    assert_eq!(
+        supervisor_executable(stream.as_bytes()),
+        PathBuf::from(path)
+    );
+    for invalid in [test.to_string(), format!("{stream}{row}")] {
+        assert!(std::panic::catch_unwind(|| supervisor_executable(invalid.as_bytes())).is_err());
+    }
 }
 
 fn build_tests(copy: &Path, build: &Path, manifest: &str, args: &[&str]) -> PathBuf {
@@ -1695,26 +1787,28 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>)
             fs::write(&source, supervisor_clock::instrument(&src)).unwrap();
             src
         });
-        assert!(
-            Command::new("cargo")
-                .current_dir(&copy)
-                .args([
-                    "build",
-                    "--locked",
-                    "--offline",
-                    "-p",
-                    "xtask",
-                    "--target-dir"
-                ])
-                .arg(&build)
-                .status()
-                .unwrap()
-                .success()
-        );
+        let output = Command::new("cargo")
+            .current_dir(&copy)
+            .args([
+                "build",
+                "--locked",
+                "--offline",
+                "-p",
+                "xtask",
+                "--bin",
+                "xtask",
+                "--message-format=json-render-diagnostics",
+                "--target-dir",
+            ])
+            .arg(&build)
+            .stderr(Stdio::inherit())
+            .output();
         if let Some(src) = original {
             fs::write(source, src).unwrap();
         }
-        build.join("debug/xtask")
+        let output = output.unwrap();
+        assert!(output.status.success(), "xtask build failed");
+        supervisor_executable(&output.stdout)
     };
     let supervisor = match changed {
         Some(plan) => plan.supervisor.get_or_init(build_supervisor).clone(),
@@ -1979,18 +2073,30 @@ fn classify(
     }
 }
 
+// These fixtures can read several GiB or replay two complete controller
+// transcripts. A dedicated disk lane still competes with regular workers
+// for child startup, hashing and process-table inspection on a busy host.
+const EXCLUSIVE: &[&str] = &[
+    "maintenance_space::native::tests_workloads::after_seed_the_worker_rechecks_its_original_build_inputs",
+    "maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements",
+    "resource_campaign::reply::tests_local::offline_native_copyback_forwards_the_controller_platform",
+    "space::tests_local::full_check_rejects_a_large_edit_then_advances_one_row",
+];
+
 fn disk_heavy(test: &str) -> bool {
-    matches!(
-        test,
-        "snapshot::snapshot_cases_replay"
-            | "r1_plan::qualify::bundle::tests_planning::resource_receipt_binds_the_controller_pin_and_worker_identity"
-            | "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows"
-            | "tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots"
-            | "resilience::small::tests_local::interrupted_compaction_checks_each_exchange_side_and_retries_exact_bytes"
-            | "breadth::tests_local::torn_tail_retries_before_at_and_after_the_last_aligned_fit"
-            | "breadth::tests_local::concurrent_retry_publishes_the_complete_disjoint_range_after_reopening"
-            | "resilience::offline::tests_local::alternate_loader_and_quota_number_follow_the_scripted_host"
-    ) || test.starts_with("tests_local::turnover_after_nine_nested_rounds")
+    EXCLUSIVE.contains(&test)
+        || matches!(
+            test,
+            "snapshot::snapshot_cases_replay"
+                | "r1_plan::qualify::bundle::tests_planning::resource_receipt_binds_the_controller_pin_and_worker_identity"
+                | "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows"
+                | "tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots"
+                | "resilience::small::tests_local::interrupted_compaction_checks_each_exchange_side_and_retries_exact_bytes"
+                | "breadth::tests_local::torn_tail_retries_before_at_and_after_the_last_aligned_fit"
+                | "breadth::tests_local::concurrent_retry_publishes_the_complete_disjoint_range_after_reopening"
+                | "resilience::offline::tests_local::alternate_loader_and_quota_number_follow_the_scripted_host"
+        )
+        || test.starts_with("tests_local::turnover_after_nine_nested_rounds")
         || test.starts_with("space::tests_local::")
         || test.starts_with("maintenance_space::native::tests_workloads::")
 }
@@ -2063,6 +2169,35 @@ struct Runner<'a> {
 
 use std::time::Instant;
 
+fn during_trial<T>(gate: &std::sync::RwLock<()>, test: &str, run: impl FnOnce() -> T) -> T {
+    if EXCLUSIVE.contains(&test) {
+        let _alone = gate.write().unwrap();
+        run()
+    } else {
+        let _shared = gate.read().unwrap();
+        run()
+    }
+}
+
+#[test]
+fn expensive_transcripts_exclude_other_trials_only_while_running() {
+    let gate = std::sync::RwLock::new(());
+    for test in EXCLUSIVE {
+        assert!(disk_heavy(test));
+        during_trial(&gate, test, || {
+            assert!(gate.try_read().is_err());
+            assert!(gate.try_write().is_err());
+        });
+        assert!(gate.try_write().is_ok());
+    }
+    for test in ["ordinary", "snapshot::snapshot_cases_replay"] {
+        during_trial(&gate, test, || {
+            assert!(gate.try_read().is_ok());
+            assert!(gate.try_write().is_err());
+        });
+    }
+}
+
 // Queue time belongs to the first attempt, even for multi-trial cases.
 // Each worker consumes its own timestamp before launching the child.
 thread_local! {
@@ -2081,11 +2216,21 @@ impl Runner<'_> {
         // Multiple lanes can select the same disk-heavy witness. Queue before
         // starting the supervised child so each still has its own deadline.
         static DISK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        static GATE: std::sync::RwLock<()> = std::sync::RwLock::new(());
         let queued = self
             .costs
             .and_then(|_| QUEUED.take())
             .unwrap_or_else(Instant::now);
         let _disk = disk_heavy(test).then(|| DISK.lock().unwrap());
+        during_trial(&GATE, test, || self.launch(test, choice, name, queued))
+    }
+    fn launch(
+        &self,
+        test: &str,
+        choice: Option<&str>,
+        name: &str,
+        queued: Instant,
+    ) -> (&'static str, String) {
         let begin = Instant::now();
         let out = self.scratch.join(format!("{name}.stdout"));
         let err = self.scratch.join(format!("{name}.stderr"));

@@ -868,5 +868,40 @@ mod reply {
             }
             Ok(())
         }
+
+        #[test]
+        fn offline_native_copyback_forwards_the_controller_platform() -> Result<()> {
+            let host = crate::linux_args();
+            for linux in [false, true] {
+                crate::LINUX_ARGS.set(linux);
+                let proof = sustained_archive_worker_rechecks_copied_samples_before_qualification();
+                crate::LINUX_ARGS.set(host);
+                proof?;
+                assert_eq!(COPYBACK_MACOS.take(), Some(!linux));
+            }
+            Ok(())
+        }
     }
+}
+
+#[cfg(all(test, unix))]
+thread_local! {
+    static COPYBACK_MACOS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+#[cfg(all(test, unix))]
+fn copyback_macos_platform() -> bool {
+    !crate::linux_args()
+}
+#[cfg(all(test, unix))]
+fn trace_proof(
+    output: &Path,
+    source: &BTreeMap<String, String>,
+    revision: &str,
+    profile: Profile,
+    schedule: BreadthSchedule,
+    macos: bool,
+    proof: &Value,
+) -> Result<()> {
+    COPYBACK_MACOS.set(Some(macos));
+    check_proof(output, source, revision, profile, schedule, macos, proof)
 }

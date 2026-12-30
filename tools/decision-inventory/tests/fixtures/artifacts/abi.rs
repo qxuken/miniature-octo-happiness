@@ -105,6 +105,30 @@ int wdb_file_compact(const uint8_t *p, size_t n, uint64_t *before, uint64_t *aft
 "#;
 
     #[test]
+    fn windows_controller_accepts_the_utf8_path_for_an_inert_provider() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "abi-utf8")?;
+        let source = tmp.path().join("provider.c");
+        let library = tmp.path().join("provider.so");
+        std::fs::write(&source, PROVIDER)?;
+        let kind = if cfg!(target_os = "macos") {
+            "-dynamiclib"
+        } else {
+            "-shared"
+        };
+        let compiled = std::process::Command::new("cc")
+            .args(["-std=c11", "-fPIC", kind, "-DWINDOWS_FIXTURE", "-o"])
+            .arg(&library)
+            .arg(&source)
+            .output()?;
+        assert!(compiled.status.success());
+        let probe = crate::support::windows_controller(|| {
+            crate::support::with_host("windows", || smoke(&library, Some("fixture"), Some(3)))
+        });
+        assert!(probe.is_ok(), "{probe:?}");
+        Ok(())
+    }
+
+    #[test]
     fn smoke_distinguishes_unsupported_storage_from_a_nonreplaceable_file() -> Result<()> {
         use crate::support::with_host;
         let tmp = Scratch::new(&std::env::temp_dir(), "abi-platform")?;
@@ -253,3 +277,6 @@ int wdb_file_compact(const uint8_t *p, size_t n, uint64_t *before, uint64_t *aft
         Ok(())
     }
 }
+
+#[cfg(all(test, unix))]
+use crate::support::win;

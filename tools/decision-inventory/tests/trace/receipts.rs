@@ -64,6 +64,9 @@ fn completed(op: &str, name: &str, row: &Value) -> bool {
     let pass = json!(["survived", true]);
     let fail = json!(["assertion", true]);
     let trials = if let Some(n) = loop_binding::survivors(op) {
+        if !loop_binding::matches_exit(row["id"].as_str().unwrap_or_default(), op, name) {
+            return false;
+        }
         let mut trials = vec![pass.clone(); 4];
         trials.extend([fail.clone(), fail.clone()]);
         if op.starts_with("ordered-") {

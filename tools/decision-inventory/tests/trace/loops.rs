@@ -20,6 +20,8 @@ fn replay_reviewed() {
 struct Instrument {
     edits: Edits,
     sites: BTreeMap<usize, usize>,
+    worker_sites: BTreeSet<usize>,
+    break_sites: BTreeSet<usize>,
     tests: BTreeSet<String>,
     bound: BTreeSet<usize>,
 }
@@ -52,10 +54,20 @@ impl<'a> Visit<'a> for Instrument {
         {
             self.bound.insert(site);
             let name = format!("__wdb_loop_{site}");
+            let finish = if self.break_sites.contains(&site) {
+                "finish_break"
+            } else {
+                "finish"
+            };
+            let frame = if self.worker_sites.contains(&site) {
+                "worker"
+            } else {
+                "new"
+            };
             self.edits.surround(
                 e.span().byte_range(),
-                format!("{{let {name}=crate::__loops::Frame::new({site});"),
-                &format!("{name}.finish();}}"),
+                format!("{{let {name}=crate::__loops::Frame::{frame}({site});"),
+                &format!("{name}.{finish}();}}"),
             );
             self.edits
                 .surround(e.expr.span().byte_range(), format!("{name}.items("), ")");
@@ -69,9 +81,15 @@ impl<'a> Visit<'a> for Instrument {
     }
 }
 
-// Only the socket configuration loop before the worker starts. These
-// witnesses do not admit mutations of the thread or the transport.
+// Worker controls are restricted to fixtures with independent cleanup.
+// Socket controls only run before the transport starts.
 fn loop_eligible(d: &Value, test: &str) -> bool {
+    if let Some(name) = d["id"].as_str().and_then(loop_binding::break_witness) {
+        return name == test;
+    }
+    if let Some(name) = super::super::sync_inputs::fixture(d) {
+        return name == test;
+    }
     let target = d["target"].as_str().unwrap();
     let file = d["location"]["file"].as_str().unwrap();
     let owner = d["owner"].as_str().unwrap();
@@ -139,7 +157,9 @@ pub(super) fn prepare(
     for (site, d) in inv["decisions"].as_array().unwrap().iter().enumerate() {
         let r = &review["records"][site];
         assert_eq!(d["id"], r["id"]);
-        if !scope().includes(r) || protected_region(d) {
+        if !scope().includes(r)
+            || (protected_region(d) && super::super::sync_inputs::fixture(d).is_none())
+        {
             continue;
         }
         if d["target"] != target || d["kind"] != "for_iteration" || r["tooling_tier"] != "A" {
@@ -154,13 +174,13 @@ pub(super) fn prepare(
         }
         let id = d["id"].as_str().unwrap();
         let file = d["location"]["file"].as_str().unwrap();
-        let names = focus.prioritize(leads(obs, id, Some("5")));
+        let names = focus.prioritize(natural_leads(obs, id));
         let allowed = |test: &str| loop_eligible(d, test);
         let test = if let Some(p) = &pinned {
             assert_eq!(p.len(), 1);
             assert!(
                 names.iter().any(|n| n == p[0].1),
-                "lost natural exhaustion {id}"
+                "lost natural loop witness {id}"
             );
             p[0].1
         } else {
@@ -195,11 +215,17 @@ pub(super) fn prepare(
                 .iter()
                 .map(|t| t.rsplit("::").next().unwrap().to_owned()),
         );
-        edits
-            .entry(file)
-            .or_default()
-            .sites
-            .insert(span(&d["location"]).start, site);
+        let instrument = edits.entry(file).or_default();
+        if loop_binding::break_witness(id).is_some() {
+            instrument.break_sites.insert(site);
+        }
+        if file == "tools/soak/src/main.rs"
+            && matches!(d["location"]["line"].as_u64(), Some(203 | 228 | 232))
+            && super::super::sync_inputs::fixture(d).is_some()
+        {
+            instrument.worker_sites.insert(site);
+        }
+        instrument.sites.insert(span(&d["location"]).start, site);
         cases.push(Case {
             site,
             slot: 0,
@@ -252,6 +278,52 @@ pub(super) fn prepare(
     }
     cases.retain(|c| bound.contains(&c.site));
     (cases, originals)
+}
+
+fn natural_leads(obs: &Value, id: &str) -> Vec<String> {
+    if let Some(test) = loop_binding::break_witness(id) {
+        let Some(codes) = obs["witnesses"][id].as_object() else {
+            return vec![];
+        };
+        assert!(codes.keys().all(|code| matches!(code.as_str(), "1" | "2")));
+        if ["1", "2"]
+            .iter()
+            .all(|code| leads(obs, id, Some(code)).iter().any(|name| name == test))
+        {
+            return vec![test.into()];
+        }
+        return vec![];
+    }
+    leads(obs, id, Some("5"))
+}
+
+fn observed_break(status: &str, err: &str, key: &str) -> bool {
+    let mut events = err.lines().filter(|s| s.starts_with("WDB_"));
+    status == "survived"
+        && !err.contains("panicked at ")
+        && events.next() == Some(format!("WDB_REPLAY_APPLIED {key}").as_str())
+        && events
+            .next()
+            .and_then(|line| line.strip_prefix(&format!("WDB_BREAK {key} ")))
+            .and_then(loop_binding::ordinal)
+            .is_some_and(|items| items > 2)
+        && events.next().is_none()
+}
+
+#[test]
+fn break_requires_a_distinct_unbounded_exit_after_the_prefix() {
+    let events = "WDB_REPLAY_APPLIED 31/0\nWDB_BREAK 31/0 10\n";
+    assert!(observed_break("survived", events, "31/0"));
+    for invalid in [
+        events.replace("10", "2"),
+        events.replace("BREAK", "LOOP"),
+        events.repeat(2),
+        events.replace("31/0", "32/0"),
+    ] {
+        assert!(!observed_break("survived", &invalid, "31/0"));
+    }
+    assert!(!observed_break("assertion", events, "31/0"));
+    assert_eq!(outcome("survived", events, "31/0", 0), None);
 }
 
 fn outcome(status: &str, err: &str, key: &str, mode: usize) -> Option<usize> {
@@ -480,12 +552,23 @@ pub(super) fn exercise(
 ) -> Value {
     let site = c.site;
     let drill = inv["decisions"][site]["id"] == DRILL_ID && test == DRILL_TEST;
+    let early =
+        loop_binding::break_witness(inv["decisions"][site]["id"].as_str().unwrap()).is_some();
     let mut trials = vec![];
     let mut nth = 0;
     let mut binding = String::from("prefix-0");
     for mode in 0..=6 {
         let key = format!("{site}/{}", nth * 10 + mode);
         let (status, err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
+        if early && mode == 0 {
+            let valid = observed_break(status, &err, &key);
+            trials.push(json!([status, valid]));
+            binding = "break-0".into();
+            if !valid {
+                break;
+            }
+            continue;
+        }
         if drill && mode == 0 {
             let (baseline, stderr) = runner.trial(test, None, &format!("loop{lane}"));
             let markers = format!("WDB_REPLAY_APPLIED {key}\nWDB_LOOP {key} 0\n");
@@ -511,6 +594,7 @@ pub(super) fn exercise(
         }
         if mode == 4
             && !drill
+            && !early
             && let Some(cause) = rejection(status, &err, &key)
         {
             trials.push(json!([status, true]));
@@ -524,7 +608,7 @@ pub(super) fn exercise(
             binding = ordered(nth, cause);
             continue;
         }
-        if mode == 6 && status == "survived" && clean_omission(&err, &key) {
+        if mode == 6 && !early && status == "survived" && clean_omission(&err, &key) {
             trials.push(json!([status, true]));
             let ordered = binding.starts_with("ordered-").then_some(binding.as_str());
             binding = later_calls(nth, ordered, &mut trials, |start| {
@@ -611,6 +695,13 @@ fn clean_omission(err: &str, key: &str) -> bool {
 }
 
 pub(super) fn complete(row: &Value) -> bool {
+    if !loop_binding::matches_exit(
+        row["id"].as_str().unwrap_or_default(),
+        row["binding"].as_str().unwrap_or_default(),
+        row["test"].as_str().unwrap_or_default(),
+    ) {
+        return false;
+    }
     let Some(n) = row["binding"].as_str().and_then(loop_binding::survivors) else {
         return false;
     };
@@ -677,7 +768,7 @@ fn compare() {
         for c in results["cases"].as_array().unwrap() {
             let id = c["id"].as_str().unwrap();
             let test = c["test"].as_str().unwrap();
-            assert!(leads(&obs, id, Some("5")).iter().any(|n| n == test));
+            assert!(natural_leads(&obs, id).iter().any(|n| n == test));
             assert!(map.insert(id.to_owned(), c.clone()).is_none());
         }
         map
@@ -731,6 +822,16 @@ fn omit_exactly_once_after_short_calls() {
     const CHILD: &str = "WDB_TEST_LOOP_CHILD";
     if std::env::var_os(CHILD).is_some() {
         probe::fixture(|| {
+            // An ordinary fixture caller must neither claim a worker trial
+            // nor advance the selected invocation for a local trial.
+            let caller = probe::Frame::worker(31);
+            let mut unchanged = vec![];
+            for item in caller.items(0..3) {
+                caller.enter();
+                unchanged.push(item);
+            }
+            caller.finish_break();
+            assert_eq!(unchanged, [0, 1, 2]);
             let mut outputs = vec![];
             for len in [3, 0, 1, 4, 3] {
                 let frame = probe::Frame::new(31);

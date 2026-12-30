@@ -4,6 +4,8 @@ use super::*;
 use syn::{spanned::Spanned, visit};
 
 pub(super) const LEDGER: &str = "docs/decisions/tooling-propagation.md";
+const ABI_LOOKUP_TEST: &str =
+    "abi::tests_artifacts::smoke_distinguishes_unsupported_storage_from_a_nonreplaceable_file";
 
 #[test]
 #[ignore = "explore fallible checks using the corresponding source observation"]
@@ -50,6 +52,42 @@ struct Instrument {
 }
 
 impl Instrument {
+    // Keep unsafe functions outside the normal visitor. This one private Rust
+    // method returns from a real lookup before the fixture calls the export.
+    // Inject only into its Result, never into the symbol or an extern frame.
+    fn abi_lookup(&mut self, target: &str, file: &str, syntax: &syn::File) {
+        if target != "xtask::xtask"
+            || file != "xtask/src/abi.rs"
+            || !self
+                .tests
+                .contains(ABI_LOOKUP_TEST.rsplit("::").next().unwrap())
+        {
+            return;
+        }
+        let expected = quote::quote! {
+            unsafe fn symbol<T: Copy>(&self, name: &[u8]) -> Result<T> {
+                Ok(*unsafe { self.library.get::<T>(name) }?)
+            }
+        };
+        for item in &syntax.items {
+            if let syn::Item::Impl(api) = item
+                && api.trait_.is_none()
+                && api.unsafety.is_none()
+                && api.generics.params.is_empty()
+                && matches!(&*api.self_ty, syn::Type::Path(t) if t.path.is_ident("Api"))
+            {
+                for member in &api.items {
+                    if let syn::ImplItem::Fn(method) = member
+                        && method.sig.ident == "symbol"
+                        && quote::quote!(#method).to_string() == expected.to_string()
+                    {
+                        self.instrument_frame(&method.block, Boundary::Return);
+                    }
+                }
+            }
+        }
+    }
+
     fn body(&mut self, sig: &syn::Signature, block: &syn::Block) {
         if sig.constness.is_some()
             || sig.asyncness.is_some()
@@ -481,6 +519,9 @@ impl Instrument {
 // Extra call sites are confined to local unit fixtures. Never unwind across a
 // running process, FFI boundary, pre-exec hook or native maintenance driver.
 fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
+    if file == "xtask/src/abi.rs" && owner == "symbol" {
+        return target == "xtask::xtask" && test == ABI_LOOKUP_TEST;
+    }
     // The Result probe wraps each operand inline. Keep query_map's borrow
     // of the prepared statement alive through collect in one expression.
     if target == "weekend-sqlite-baseline::sqlite-comparator"
@@ -759,7 +800,9 @@ pub(super) fn prepare(
             ..Default::default()
         };
         let instrumented = super::super::fixture_source(file, &src, inv);
-        edit.visit_file(&syn::parse_file(&instrumented).unwrap());
+        let syntax = syn::parse_file(&instrumented).unwrap();
+        edit.visit_file(&syntax);
+        edit.abi_lookup(target, file, &syntax);
         bound.extend(edit.bound);
         if edit.edits.wraps.is_empty()
             && file != entry
@@ -1299,6 +1342,64 @@ fn scripted_return_boundaries_do_not_spread_to_unrelated_callbacks() {
     assert_eq!(result.matches(".retired(").count(), 1);
     assert_eq!(result.matches(".callback(").count(), 1);
     syn::parse_file(&result).unwrap();
+}
+
+#[test]
+fn abi_lookup_only_observes_the_reviewed_rust_method_after_the_real_call() {
+    const TARGET: &str = "xtask::xtask";
+    const FILE: &str = "xtask/src/abi.rs";
+    let method = "unsafe fn symbol<T: Copy>(&self, name: &[u8]) -> Result<T> {
+        Ok(*unsafe { self.library.get::<T>(name) }?)
+    }";
+    let original = format!("impl Api {{ {method} }}");
+    let check = |src: &str, target: &str, file: &str, test: &str| {
+        let syntax = syn::parse_file(src).unwrap();
+        let mut probe = Instrument {
+            sites: src
+                .match_indices('?')
+                .enumerate()
+                .map(|(i, (at, _))| (at, i))
+                .collect(),
+            tests: BTreeSet::from([test.rsplit("::").next().unwrap().to_owned()]),
+            ..Default::default()
+        };
+        probe.visit_file(&syntax);
+        assert!(probe.bound.is_empty());
+        probe.abi_lookup(target, file, &syntax);
+        let out = probe.edits.emit(src);
+        syn::parse_file(&out).unwrap();
+        (probe.bound, out)
+    };
+    assert!(allowed(TARGET, FILE, "symbol", ABI_LOOKUP_TEST));
+    let other_test = "abi::tests_artifacts::only_failed_cleanup_emits_a_release_diagnostic";
+    for (target, file, test) in [
+        (TARGET, FILE, other_test),
+        ("other::bin", FILE, ABI_LOOKUP_TEST),
+        (TARGET, "xtask/src/other.rs", ABI_LOOKUP_TEST),
+    ] {
+        assert_eq!(check(&original, target, file, test).1, original);
+    }
+    assert!(!allowed(TARGET, FILE, "symbol", other_test));
+    assert!(!allowed("other::bin", FILE, "symbol", ABI_LOOKUP_TEST));
+    for changed in [
+        method.to_owned(),
+        original.replace("impl Api", "impl Other"),
+        original.replace("impl Api", "impl Trait for Api"),
+        original.replace("unsafe fn", "unsafe extern \"C\" fn"),
+        original.replace("fn symbol", "fn other"),
+        original.replace("Ok(*unsafe", "before()?; Ok(*unsafe"),
+        original.replace("self.library", "self.alternate"),
+    ] {
+        assert_eq!(check(&changed, TARGET, FILE, ABI_LOOKUP_TEST).1, changed);
+    }
+    let neighbors = format!(
+        "{original} impl Api {{ unsafe fn other() -> Result<()> {{ nested()?; Ok(()) }} }}"
+    );
+    let (bound, source) = check(&neighbors, TARGET, FILE, ABI_LOOKUP_TEST);
+    assert_eq!(bound, BTreeSet::from([0]));
+    assert_eq!(source.matches("self.library.get::<T>(name)").count(), 1);
+    assert!(source.contains("Operand::inject(unsafe { self.library.get::<T>(name) }"));
+    assert!(source.contains("nested()?"));
 }
 
 #[test]

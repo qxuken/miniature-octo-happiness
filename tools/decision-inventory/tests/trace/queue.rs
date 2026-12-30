@@ -139,6 +139,12 @@ fn witnessed(obs: &Value, id: &str, binding: &str) -> bool {
             return false;
         };
         let code = match review_contract(id.rsplit_once(':').unwrap().1, binding) {
+            "loops" if loop_binding::break_witness(id).is_some() => {
+                if !loop_binding::matches_exit(id, op, test) || by_code.contains_key("5") {
+                    return false;
+                }
+                Some("2")
+            }
             "loops" => Some("5"),
             "propagation" => Some("1"),
             "results" if op == "reject/0" => Some("1"),

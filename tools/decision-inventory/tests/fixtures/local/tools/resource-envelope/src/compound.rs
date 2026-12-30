@@ -861,7 +861,7 @@ mod sim {
 // refusal and both reopen operations. Three collections, one writer row,
 // then one retained snapshot give the initial revision 5.
 #[cfg(all(test, unix))]
-use tiny_faults::{Bounded, START, TINY, audit, note, send_on_panic};
+use tiny_faults::{Bounded, START, TINY, audit, count_ready, note, send_on_panic};
 #[cfg(all(test, unix))]
 mod tiny_faults {
     use super::*;
@@ -873,6 +873,92 @@ mod tiny_faults {
     // permits during cleanup. Otherwise both sleeping workers would also
     // panic on Disconnected and obscure the original assertion. The scoped
     // parent still joins them, and workers still check RecoveryRequired.
+    // The ready channel still transports one message per staged draft.
+    // Count the producer handles before waiting, and drain any outstanding
+    // messages on an interrupted prefix. All receives keep the same deadline.
+    use std::{cell::Cell, rc::Rc};
+    pub(super) struct Ready(mpsc::Sender<()>, Rc<Cell<usize>>);
+    pub(super) struct Receipts {
+        expected: Rc<Cell<usize>>,
+        arrived: Cell<usize>,
+        rx: mpsc::Receiver<()>,
+    }
+    pub(super) fn count_ready() -> (Ready, Receipts) {
+        let (tx, rx) = mpsc::channel();
+        let expected = Rc::new(Cell::new(0));
+        (
+            Ready(tx, expected.clone()),
+            Receipts {
+                expected,
+                arrived: Cell::new(0),
+                rx,
+            },
+        )
+    }
+    impl Ready {
+        pub(super) fn issue(&self) -> mpsc::Sender<()> {
+            self.1.set(self.1.get() + 1);
+            self.0.clone()
+        }
+    }
+    impl Receipts {
+        fn next(&self) -> Result<(), mpsc::RecvTimeoutError> {
+            self.rx.pull()?;
+            self.arrived.set(self.arrived.get() + 1);
+            Ok(())
+        }
+        pub(super) fn pull(&self) -> Result<(), mpsc::RecvTimeoutError> {
+            assert_eq!(
+                self.expected.get(),
+                2,
+                "both pending writers must be staged"
+            );
+            self.next()
+        }
+        pub(super) fn ok(self) -> Vec<weekend_db::Value> {
+            let count = self.arrived.get();
+            drop(self);
+            assert_eq!(count, 2, "both ready signals must be consumed");
+            Vec::new()
+        }
+    }
+    impl Drop for Receipts {
+        fn drop(&mut self) {
+            while self.arrived.get() < self.expected.get() {
+                if self.next().is_err() {
+                    break;
+                }
+            }
+        }
+    }
+    thread_local! {
+        static SENDS:Cell<usize>=const{Cell::new(0)};
+        static JOINS:Cell<usize>=const{Cell::new(0)};
+    }
+    impl Cleanup for Permit {
+        fn cleanup(self) {
+            let _ = self.send(());
+        }
+    }
+    impl Pending<Permit> {
+        pub(super) fn send(self, value: ()) -> Result<(), mpsc::SendError<()>> {
+            self.take().send(value)?;
+            SENDS.set(SENDS.get() + 1);
+            Ok(())
+        }
+    }
+    impl Cleanup for thread::ScopedJoinHandle<'_, ()> {
+        fn cleanup(self) {
+            let _ = self.join();
+        }
+    }
+    impl Pending<thread::ScopedJoinHandle<'_, ()>> {
+        pub(super) fn join(self) -> thread::Result<()> {
+            self.take().join()?;
+            JOINS.set(JOINS.get() + 1);
+            Ok(())
+        }
+    }
     pub(super) struct Permit(Option<mpsc::Sender<()>>);
     pub(super) fn send_on_panic() -> (Permit, mpsc::Receiver<()>) {
         let (tx, rx) = mpsc::channel();
@@ -978,6 +1064,8 @@ mod tiny_faults {
         STEPS.with_borrow_mut(|steps| steps.push((name, revision)));
         // Both workers have joined. Neither allocation refusal nor a
         // successful commit requires recovery. Every I/O fault does.
+        assert_eq!(SENDS.take(), 2, "two explicit releases per fault");
+        assert_eq!(JOINS.take(), 2, "two explicit joins per fault");
         let expected = match name {
             "allocation" | "acknowledged" => 0,
             "append_drop" | "append_persist" | "root_drop" | "root_persist" | "witness_drop"
@@ -989,10 +1077,74 @@ mod tiny_faults {
             expected
         );
     }
+    // This tests the archived caller's arm/commit/disarm sequence, not an
+    // archived engine. Feed the requested allowance to today's allocator
+    // for just the real commit. The old hook had wider database scope.
+    thread_local! {
+        static COMMANDS: RefCell<Option<Vec<Option<usize>>>> = const { RefCell::new(None) };
+    }
+    pub(super) fn archived() -> bool {
+        COMMANDS.with_borrow(Option::is_some)
+    }
+    pub(super) struct Hook;
+    pub(super) struct Commit<'a, 'db> {
+        allocator: Option<&'a TestAllocator>,
+        tx: &'a mut weekend_db::Transaction<'db>,
+    }
+    pub(super) fn legacy<'a, 'db>(
+        allocator: &'a Option<Arc<TestAllocator>>,
+        tx: &'a mut weekend_db::Transaction<'db>,
+    ) -> (Hook, Commit<'a, 'db>) {
+        (
+            Hook,
+            Commit {
+                allocator: allocator.as_deref(),
+                tx,
+            },
+        )
+    }
+    impl Hook {
+        pub(super) fn fail_allocations_after(&self, allowance: Option<usize>) {
+            COMMANDS.with_borrow_mut(|log| log.as_mut().unwrap().push(allowance));
+        }
+    }
+    impl Commit<'_, '_> {
+        pub(super) fn commit(self) -> weekend_db::Result<u64> {
+            let allowance =
+                COMMANDS.with_borrow(|log| log.as_ref().unwrap().last().copied().flatten());
+            match allowance {
+                Some(n) => self.allocator.unwrap().with_refusal(n, || self.tx.commit()),
+                None => self.tx.commit(),
+            }
+        }
+    }
+
     mod tests_local {
         use super::*;
         #[test]
         fn faults_recover_one_writer_and_keep_the_bookmark_across_all_eight_outcomes() {
+            assert!(!archived());
+            run_schedule();
+        }
+        #[test]
+        fn archived_caller_arms_only_the_allocation_commit() {
+            struct Reset;
+            impl Drop for Reset {
+                fn drop(&mut self) {
+                    COMMANDS.take();
+                }
+            }
+            assert!(COMMANDS.replace(Some(vec![])).is_none());
+            let _reset = Reset;
+            run_schedule();
+            let mut expected = [None; 9];
+            expected[0] = Some(0);
+            assert_eq!(COMMANDS.take().unwrap(), expected);
+        }
+        fn run_schedule() {
+            // Both paths count worker refusals in the same process-wide atomic.
+            static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _guard = LOCK.lock().unwrap();
             let scratch = crate::tests_local::Scratch::new("tiny-faults");
             let path = scratch.0.join("seed.wdb");
             let disk = SimulatedDisk::new().unwrap();

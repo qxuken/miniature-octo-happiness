@@ -10,8 +10,9 @@ on its own host.
 The [offline storage drills](../tooling-review.md#offline-storage-drills)
 use synthetic device responses and a private copy of the build script.
 They establish controller and directive checks only. The
-[Rust probe](../tooling-review.md#packaging-probe) only suppresses
-successful bindings inside the byte reader.
+[Rust probe](../tooling-review.md#packaging-probe) can suppress successful
+reader bindings. Its one-way guard controls can reject a valid request
+or suppress a valid copy or drop. They cannot admit an invalid pointer.
 
 E records bounded execution evidence. The [source comparison](../../tools/decision-inventory/tests/trace/check.rs)
 required each observation rule independently in debug and release. The
@@ -21,11 +22,12 @@ Disposable builds label literal custom messages on selected `assert!`
 calls so they can be distinguished from ordinary panics. Both
 profiles had to fail an assertion in the same named test for every slot.
 A site with two operands has two controls even if both use the same test.
-For a match, each arm must independently detect redirection to the
-next (`redirect`) or preceding (`previous`) independent body in cyclic
-order. A body using any arm binding stays in place and cannot serve
-as a destination. Every test must witness the selected arm in both
-builds before replay.
+For a match, each arm must independently detect its assigned change.
+A redirect selects the next (`redirect`) or preceding (`previous`)
+independent body in cyclic order. A body using an arm binding cannot
+serve as a destination. An `arm-value` row instead substitutes a reviewed
+result, early return or omitted effect within the selected arm. Every
+test must witness the selected arm in both builds before replay.
 Other historical G rows preserve the earlier observation record.
 
 ## Review scope
@@ -2760,3 +2762,16 @@ The maintenance controller receives scripted command replies, space and remount 
 | E | xtask::xtask | xtask/src/soak.rs:485:5–485:7 | 16932..16934 | if | block_size | invert/0=soak::only_an_existing_path_supplies_a_positive_block_size |
 | E | xtask::xtask | xtask/src/study_upgrade.rs:223:26–223:28 | 7517..7519 | if | worker | invert/0=study_upgrade::tests_local::offline_worker_selects_the_filesystem_command |
 | E | xtask::xtask | xtask/src/windows_volume.rs:50:9–50:14 | 1675..1680 | match | bytes | arm-value/0=windows_volume::capacity_selects_exact_append_and_maintenance_image_sizes, arm-value/1=windows_volume::capacity_selects_exact_append_and_maintenance_image_sizes |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/crash.rs:322:5–322:8 | 10881..10884 | let_else | commit_crash | gate/0=crash::tests_local::barrier_count_requires_three_syncs_before_fault_selection |
+| E | weekend-native-soak::weekend-native-soak | tools/soak/src/main.rs:214:29–214:31 | 7747..7749 | if | main | invert/0=tests_local::paired_workers_stop_after_complete_reads |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:864:17–864:19 | 29101..29103 | if | faults | invert/0=tiny_faults::tests_local::archived_caller_arms_only_the_allocation_commit |
+| E | xtask::xtask | xtask/src/fuzz.rs:250:26–255:33 | 9903..10104 | short_circuit_and | run | invert/0=fuzz::tests_artifacts::failed_command_with_a_positive_run_count_is_still_rejected, invert/1=fuzz::tests_artifacts::clean_exit_cannot_hide_an_artifact_or_zero_completed_runs, invert/2=fuzz::tests_artifacts::clean_exit_cannot_hide_an_artifact_or_zero_completed_runs, invert/3=fuzz::tests_artifacts::input_drift_invalidates_an_otherwise_successful_target, invert/4=fuzz::tests_artifacts::input_drift_invalidates_an_otherwise_successful_target, invert/5=fuzz::tests_artifacts::offline_ext4_reports_bind_both_targets_to_the_retired_runtime_and_archive |
+| E | xtask::xtask | xtask/src/main.rs:400:5–400:7 | 13271..13273 | if | execute | gate/0=tests_local::offline_guest_dispatch_returns_before_normal_commands |
+| E | xtask::xtask | xtask/src/main.rs:400:8–400:11 | 13274..13277 | pattern_test | execute | gate/0=tests_local::offline_guest_dispatch_returns_before_normal_commands |
+| E | xtask::xtask | xtask/src/probe.rs:307:24–307:26 | 9862..9864 | if | run | invert/0=probe::tests_artifacts::archive_bound_matrix_checks_every_odin_and_wgpu_outcome |
+| E | xtask::xtask | xtask/src/resource_campaign.rs:1253:13–1253:72 | 47140..47199 | short_circuit_and | run | invert/0=resource_campaign::reply::tests_local::offline_native_copyback_forwards_the_controller_platform, invert/1=resource_campaign::reply::tests_local::offline_native_copyback_forwards_the_controller_platform |
+| E | xtask::xtask | xtask/src/supervise.rs:979:17–979:19 | 34851..34853 | if | execute_with | invert/0=supervise::unix::tests_local::setup_transcript_preserves_session_and_limit_order |
+| E | xtask::xtask | xtask/src/supervise.rs:982:17–982:19 | 34969..34971 | if | execute_with | gate/0=supervise::unix::tests_local::setup_transcript_preserves_session_and_limit_order |
+| E | xtask::xtask | xtask/src/supervise.rs:982:20–982:23 | 34972..34975 | pattern_test | execute_with | gate/0=supervise::unix::tests_local::setup_transcript_preserves_session_and_limit_order |
+| E | xtask::xtask | xtask/src/supervise.rs:987:21–987:23 | 35207..35209 | if | execute_with | invert/0=supervise::unix::tests_local::setup_transcript_preserves_session_and_limit_order |
+| E | xtask::xtask | xtask/src/windows_compatibility.rs:285:32–285:34 | 9015..9017 | if | loopback | invert/0=windows_compatibility::tests_artifacts::offline_loopback_requires_ready_address_and_clean_retirement |
