@@ -4,6 +4,37 @@ mod tests_planning {
     use crate::support::Scratch;
 
     #[test]
+    fn complete_child_and_tooling_receipts_stay_separate_from_parent_counts() -> Result<()> {
+        let revision = "a".repeat(40);
+        let triple = "aarch64-apple-darwin";
+        let (proof, collector) =
+            crate::coverage_verify::tests_artifacts::native_receipts(&revision, triple);
+        let result = inspect(&revision, triple, &proof, &collector);
+        assert_eq!(result.as_ref().err().map(|e| format!("{e:#}")), None);
+        let report = result?.report;
+        assert_eq!(report["measured"], 3);
+        assert_eq!(report["unqualified"], 3);
+        assert_eq!(report["children"]["study-peer::cli"]["profiles"], 11);
+        assert_eq!(
+            report["children"]["xtask::commands"]["scope"],
+            "tooling only"
+        );
+        assert_eq!(
+            report["tooling"]["targets"]["xtask::xtask"]["covered_regions"],
+            2
+        );
+        for path in [
+            "/child_replay/direct_children/3/profiles",
+            "/tooling_replay/targets/xtask::commands/covered_regions",
+        ] {
+            let mut drift = proof.clone();
+            *drift.pointer_mut(path).unwrap() = json!(99);
+            assert!(inspect(&revision, triple, &drift, &collector).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn parent_results_preserve_shared_and_one_sided_gaps_and_reject_scope_drift() -> Result<()> {
         let rev = "a".repeat(40);
         let sources = json!({"tools/coverage-fixture.rs":"fixture"});
@@ -125,5 +156,29 @@ mod tests_planning {
         assert!(pair(root, &revision, &mac, &linux, None).is_err());
         let duplicate = stage("linux", "aarch64-apple-darwin");
         assert!(pair(root, &revision, &mac, &duplicate, None).is_err());
+    }
+
+    #[test]
+    fn archived_profiles_must_have_distinct_names_and_valid_digests_even_for_children() -> Result<()>
+    {
+        let parent =
+            json!({"pid":7,"name_valid":true,"path":"7-main.profraw","sha256":"a".repeat(64)});
+        let child =
+            json!({"pid":8,"name_valid":true,"path":"8-child.profraw","sha256":"b".repeat(64)});
+        let mut row = json!({"pid":7,"all_raw_profiles":[parent,child]});
+        let (parents, children) = profiles(&row)?;
+        assert_eq!(parents, [&parent]);
+        assert_eq!(children, [&child]);
+        row["all_raw_profiles"][1]["sha256"] = json!("BAD");
+        assert_eq!(
+            profiles(&row).err().map(|e| e.to_string()).as_deref(),
+            Some("invalid coverage digest")
+        );
+        row["all_raw_profiles"][1] = parent;
+        assert_eq!(
+            profiles(&row).err().map(|e| e.to_string()).as_deref(),
+            Some("duplicate raw profile")
+        );
+        Ok(())
     }
 }

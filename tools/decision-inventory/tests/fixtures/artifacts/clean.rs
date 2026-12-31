@@ -36,7 +36,8 @@ mod tests_artifacts {
         assert_eq!(plan(root, tracked, false, &executable)?, expected);
         run(root, tracked, false, true, &executable)?;
         assert!(expected.iter().all(|p| p.exists()));
-        run(root, tracked, false, false, &executable)?;
+        let cleanup = run(root, tracked, false, false, &executable);
+        assert_eq!(cleanup.err().map(|e| e.to_string()), None);
         assert!(expected.iter().all(|p| !p.exists()));
         assert!(plan(root, tracked, false, &executable)?.is_empty());
         assert_eq!(
@@ -65,6 +66,38 @@ mod tests_artifacts {
         assert!(plan(root, "", false, &task).is_err());
         assert!(no_symlinks(root, &root.join("target/debug")).is_err());
         assert_eq!(fs::read_to_string(root.join("target"))?, "ordinary file");
+        Ok(())
+    }
+
+    #[test]
+    fn all_candidates_must_be_disjoint_from_the_running_executable_and_tracked_files() -> Result<()>
+    {
+        let tmp = Scratch::new(&std::env::temp_dir(), "cleanup-overlap")?;
+        let root = tmp.path();
+        let debug = root.join("target/debug");
+        let release = root.join("target/release");
+        fs::create_dir_all(&debug)?;
+        fs::create_dir(&release)?;
+        let safe = root.join("target/xtask/driver");
+        assert_eq!(plan(root, "", false, &safe)?, [debug, release.clone()]);
+        for (tracked, task, reason) in [
+            (
+                "target/release/keep.rs",
+                safe,
+                "tracked source in cleanup path",
+            ),
+            (
+                "",
+                release.join("driver"),
+                "cleanup would remove the running task or repository",
+            ),
+        ] {
+            let result = plan(root, tracked, false, &task);
+            assert_eq!(
+                result.err().map(|e| e.to_string()),
+                Some(format!("{reason}: {}", release.display()))
+            );
+        }
         Ok(())
     }
 }

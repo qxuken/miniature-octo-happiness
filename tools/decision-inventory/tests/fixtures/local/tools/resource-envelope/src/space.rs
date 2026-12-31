@@ -1,7 +1,58 @@
 #[cfg(all(unix, test))]
+::std::thread_local! {
+    static IN_PLACE: ::std::cell::Cell<bool> = const { ::std::cell::Cell::new(true) };
+}
+
+#[cfg(all(unix, test))]
+fn host_os() -> bool {
+    IN_PLACE.get()
+}
+
+#[cfg(all(unix, test))]
+fn remove_owned(path: PathBuf) -> ::std::io::Result<()> {
+    assert!(path.is_file());
+    fs::remove_file(path)
+}
+
+#[cfg(all(unix, test))]
 mod tests_local {
     use super::*;
     use crate::tests_local::Scratch;
+
+    #[test]
+    fn offline_device_quota_probe_sets_the_owner_and_creates_only_the_probe() {
+        let scratch = Scratch::new("owner-probe");
+        let dir = &scratch.0;
+        let probe = dir.join("probe");
+        IN_PLACE.set(false);
+        super::std::env::KIND.set(Some("ntfs-quota"));
+        run(dir, &probe, "space-quota-probe", &["probe".into()]);
+        super::std::env::KIND.set(None);
+        IN_PLACE.set(true);
+        assert_eq!(quota_token::attempts(), 1);
+        assert_eq!(fs::read(&probe).unwrap(), b"");
+        assert_eq!(names(dir), [probe].into());
+    }
+
+    #[test]
+    fn offline_device_copy_receipts_distinguish_quota_from_disk_full() {
+        use super::storage::Outcome::Partial;
+        IN_PLACE.set(false);
+        for (kind, category, raw, owners) in [
+            ("ntfs-quota", NativeIoCategory::Quota, 1295, 1),
+            ("ntfs-enospc", NativeIoCategory::DiskFull, 112, 0),
+        ] {
+            failure(
+                kind,
+                "backup",
+                Error::Io,
+                (NativeIoOperation::Write, category, raw),
+                Partial(1_048_576),
+            );
+            assert_eq!(quota_token::attempts(), owners);
+        }
+        IN_PLACE.set(true);
+    }
 
     #[test]
     fn only_compaction_selects_a_hidden_partial_file() {
@@ -14,6 +65,64 @@ mod tests_local {
         assert_eq!(partial(dir, "compact"), hidden);
         assert_eq!(partial(dir, "backup"), dir.join("failed-backup.wdb"));
         assert_eq!(partial(dir, "restore"), dir.join("failed-restore.wdb"));
+    }
+
+    #[test]
+    fn copy_only_host_preserves_the_seed_and_reopens_the_retained_value() {
+        let scratch = Scratch::new("copy-only");
+        let dir = &scratch.0;
+        let (source, backup) = pair(&scratch);
+        let original = fs::read(&source).unwrap();
+        for in_place in [false, true] {
+            IN_PLACE.set(in_place);
+            assert!(!replaces_source("restore"));
+            assert_eq!(replaces_source("compact"), in_place);
+        }
+        let copy = dir.join("failed-compact.wdb");
+        let stats = compact_copy(&source, &copy).unwrap();
+        assert_eq!(stats.before_bytes, original.len() as u64);
+        assert_eq!(stats.after_bytes, backup.len() as u64);
+        assert_eq!(fs::read(&copy).unwrap(), backup);
+        assert_eq!(fs::read(&source).unwrap(), original);
+        let db = Database::open_file(&copy, limits(COPY)).unwrap();
+        assert_eq!(db.snapshot().revision(), 6);
+        assert_eq!(
+            db.retained_snapshot(1)
+                .unwrap()
+                .get(db.collection_id(1), b"clock")
+                .unwrap()
+                .unwrap()
+                .as_u64(),
+            Ok(1)
+        );
+    }
+
+    #[test]
+    fn backup_and_restore_choose_different_generations() {
+        let scratch = Scratch::new("generations");
+        let dir = &scratch.0;
+        let source = dir.join("source.wdb");
+        for (path, n) in [(&source, 1), (&dir.join("backup.wdb"), 2)] {
+            let db = Database::create_file(path, limits(CORE)).unwrap();
+            let c = db.create_collection().unwrap();
+            let mut tx = db.begin();
+            tx.put(c, b"key", &db.unsigned(n).unwrap()).unwrap();
+            tx.commit().unwrap();
+        }
+        for (op, n) in [("backup", 1), ("restore", 2)] {
+            let destination = dir.join(format!("new-{op}.wdb"));
+            assert!(operation(dir, &source, op, &destination).is_ok());
+            assert!(destination.is_file());
+            let copy = Database::open_file(&destination, limits(CORE)).unwrap();
+            assert_eq!(
+                copy.snapshot()
+                    .get(copy.collection_id(1), b"key")
+                    .unwrap()
+                    .unwrap()
+                    .as_u64(),
+                Ok(n)
+            );
+        }
     }
 
     #[test]
@@ -135,6 +244,10 @@ mod tests_local {
         interrupted_copy_retry("writeback-replacement-file", true, true);
     }
     #[test]
+    fn cleanup_directory_retry_preserves_the_previous_image_if_present() {
+        interrupted_copy_retry("writeback-cleanup-directory", true, true);
+    }
+    #[test]
     fn retry_keeps_the_unpublished_compact_image() {
         interrupted_copy_retry("writeback-file-metadata", false, true);
     }
@@ -146,6 +259,8 @@ mod tests_local {
         let (source, backup) = pair(&scratch);
         let partial = dir.join("failed-backup.wdb");
         fs::write(&partial, b"failed").unwrap();
+        let retry = dir.join("retry-backup.wdb");
+        fs::write(&retry, b"retry").unwrap();
         super::std::env::KIND.set(Some("quota"));
         let error =
             std::panic::catch_unwind(|| run(dir, &source, "space-delete", &["backup".into()]));
@@ -156,6 +271,7 @@ mod tests_local {
             Some(&"unknown maintenance mode")
         );
         assert_eq!(fs::read(&partial).unwrap(), b"failed");
+        assert_eq!(fs::read(&retry).unwrap(), b"retry");
         assert_eq!(fs::read(dir.join("backup.wdb")).unwrap(), backup);
     }
 
@@ -197,12 +313,49 @@ mod tests_local {
     fn missing_capacity_gate_is_polled_again_before_exchange() {
         let scratch = Scratch::new("deferred-gate");
         let (source, compacted) = pair(&scratch);
+        let before = fs::metadata(&source).unwrap().len();
+        let after = compacted.len();
+        let pid = std::process::id();
         let gate = scratch.0.join("deferred");
         super::fs::OPEN_AFTER_MISS.set(Some(gate.clone()));
-        compact_at_capacity(&source, gate.clone(), std::process::id(), false);
+        compact_at_capacity(&source, gate.clone(), pid, false);
         assert!(gate.is_dir());
         assert!(super::fs::OPEN_AFTER_MISS.take().is_none());
+        assert_eq!(super::fs::POLL_COUNT.take(), 2);
+        assert_eq!(
+            super::STAGES.take(),
+            [
+                format!("ready exchange {pid}"),
+                format!(
+                    r#"{{"stage":"exchange-completed","operation":"compact","pid":{pid},"before_bytes":{before},"after_bytes":{after}}}"#
+                ),
+            ]
+        );
         assert_eq!(fs::read(source).unwrap(), compacted);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_regular_gate_file_cannot_authorize_exchange() {
+        let scratch = Scratch::new("regular-gate");
+        let (source, _) = pair(&scratch);
+        let before = fs::read(&source).unwrap();
+        let gate = scratch.0.join("gate");
+        fs::write(&gate, b"closed").unwrap();
+        let pid = std::process::id();
+        let failure =
+            std::panic::catch_unwind(|| compact_at_capacity(&source, gate.clone(), pid, false))
+                .err();
+        assert_eq!(
+            failure
+                .as_deref()
+                .and_then(|p| p.downcast_ref::<&str>())
+                .copied(),
+            Some("assertion failed: info.is_dir()")
+        );
+        assert_eq!(super::STAGES.take(), [format!("ready exchange {pid}")]);
+        assert_eq!(fs::read(&source).unwrap(), before);
+        assert_eq!(fs::read(gate).unwrap(), b"closed");
     }
 
     #[cfg(target_os = "macos")]
@@ -212,10 +365,13 @@ mod tests_local {
         let (source, _) = pair(&scratch);
         let before = fs::read(&source).unwrap();
         let bad = source.join("invalid");
+        super::fs::TERMINAL.set(Some(bad.clone()));
         let error = std::panic::catch_unwind(|| {
             compact_at_capacity(&source, bad, std::process::id(), false)
         });
         assert!(error.is_err());
+        assert!(super::fs::TERMINAL.take().is_none());
+        assert_eq!(super::fs::RETRY.take(), Some(source.join("invalid")));
         let message = error.unwrap_err();
         assert!(
             message
@@ -257,7 +413,13 @@ mod tests_local {
         }
         let args = [std::ffi::OsString::from(op)];
         super::std::env::KIND.set(Some(kind));
-        run(dir, &source, "space-retry", &args);
+        let checks = super::v::collect(|| run(dir, &source, "space-retry", &args));
+        let slot = "inspection,Err(Error::Corrupt)";
+        if kind == "writeback-slot" {
+            checks.expect(slot, 1);
+        } else {
+            checks.absent(slot);
+        }
         if let Some(file) = &partial {
             assert_eq!(fs::read(file).unwrap(), [0u8; 4096]);
         }
@@ -322,6 +484,12 @@ mod tests_local {
     fn ready_directory_allows_exchange_and_cleanup_without_capacity_pressure() {
         for mode in ["space-exchange", "space-cleanup"] {
             let scratch = Scratch::new("space-ready");
+            let (phase, stage) = if mode == "space-cleanup" {
+                ("cleanup", "cleanup")
+            } else {
+                ("exchange", "exchange-completed")
+            };
+            let pid = std::process::id();
             let (source, compacted) = pair(&scratch);
             super::std::env::KIND.set(Some("enospc"));
             run(
@@ -331,6 +499,12 @@ mod tests_local {
                 &["compact".into(), scratch.0.clone().into_os_string()],
             );
             super::std::env::KIND.set(None);
+            let lines = super::STAGES.take();
+            assert_eq!(lines.len(), 2);
+            assert_eq!(lines[0], format!("ready {phase} {pid}"));
+            assert!(lines[1].starts_with(&format!(
+                r#"{{"stage":"{stage}","operation":"compact","pid":{pid},"#
+            )));
             assert_eq!(fs::read(&source).unwrap(), compacted);
             assert_eq!(
                 names(&scratch.0),
@@ -481,6 +655,13 @@ mod tests_local {
         let scratch = Scratch::new("exchange-report");
         exchange_report(&scratch, false);
         assert!(super::storage::consumed());
+        let pid = std::process::id();
+        assert_eq!(
+            super::STAGES.take(),
+            [format!(
+                r#"{{"stage":"exchange","operation":"compact","pid":{pid},"error":15,"native_operation":"Exchange","category":"DiskFull","raw":28}}"#
+            )]
+        );
         assert_eq!(fs::read(scratch.0.join("source.wdb")).unwrap(), b"old");
     }
 
@@ -533,6 +714,9 @@ mod std {
                 && let Some(value) = KIND.get()
             {
                 return Ok(value.to_owned());
+            }
+            if key == "WEEKEND_PRIVATE_QUOTA_ERRNO" && KIND.get() == Some("ntfs-quota") {
+                return Ok("1295".to_owned());
             }
             ::std::env::var(key)
         }
@@ -593,10 +777,28 @@ mod fs {
     pub use ::std::fs::*;
     use ::std::path::PathBuf;
     ::std::thread_local! {
+        pub(super) static POLL_COUNT: ::std::cell::Cell<usize> = const { ::std::cell::Cell::new(0) };
+        pub(super) static TERMINAL: ::std::cell::Cell<Option<PathBuf>>=const{::std::cell::Cell::new(None)};
+        pub(super) static RETRY: ::std::cell::Cell<Option<PathBuf>>=const{::std::cell::Cell::new(None)};
         pub(super) static OPEN_AFTER_MISS: ::std::cell::Cell<Option<PathBuf>>=const{::std::cell::Cell::new(None)};
     }
     pub(super) fn symlink_metadata(path: &PathBuf) -> ::std::io::Result<Metadata> {
+        POLL_COUNT.set(POLL_COUNT.get() + 1);
+        // A gate whose parent was invalid may become readable by the next
+        // poll. The first terminal error must still stop the exchange.
+        if let Some(retry) = RETRY.take() {
+            assert_eq!(path, &retry);
+            return ::std::fs::symlink_metadata(path.parent().unwrap().parent().unwrap());
+        }
         let result = ::std::fs::symlink_metadata(path);
+        if let Some(bad) = TERMINAL.take() {
+            assert_eq!(path, &bad);
+            assert_ne!(
+                result.as_ref().unwrap_err().kind(),
+                ::std::io::ErrorKind::NotFound
+            );
+            RETRY.set(Some(bad));
+        }
         if let Some(selected) = OPEN_AFTER_MISS.take() {
             assert_eq!(path, &selected);
             assert_eq!(
@@ -608,3 +810,18 @@ mod fs {
         result
     }
 }
+
+// Capture the controller's own ready and completion records. A successful
+// compacted file by itself does not distinguish the two wait points.
+#[cfg(all(test, target_os = "macos"))]
+::std::thread_local! {
+    static STAGES: ::std::cell::RefCell<Vec<String>> = const { ::std::cell::RefCell::new(Vec::new()) };
+}
+#[cfg(all(test, target_os = "macos"))]
+macro_rules! emit_stage {
+    ($($arg:tt)*) => {
+        STAGES.with_borrow_mut(|log| log.push(format!($($arg)*)))
+    };
+}
+#[cfg(all(test, target_os = "macos"))]
+use emit_stage as println;

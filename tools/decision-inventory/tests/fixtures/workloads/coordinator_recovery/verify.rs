@@ -123,6 +123,72 @@ mod tests_workloads {
         )
     }
     #[test]
+    fn offline_windows_replay_checks_backslashes_stream_names_and_executable_suffixes() -> Result<()>
+    {
+        let root = Scratch::new(&std::env::temp_dir(), "coordinator-layout")?;
+        let dir = root.path().join("copy");
+        let source = "d".repeat(40);
+        let compiler = "host: x86_64-pc-windows-msvc";
+        let manifest = json!({"source":source,"toolchain":compiler});
+        transcript(&dir, &source, "pin", false);
+        let (mut e, _) = read_json_hashed(&dir.join("evidence.json"))?;
+        fs::remove_file(dir.join("evidence.json"))?;
+        // Construct the recorded paths separately from the host filesystem.
+        let win = |v: &Value| format!("C:{}", v.as_str().unwrap().replace('/', "\\"));
+        e["rustc"] = json!(compiler);
+        e["package"]["path"] = json!(win(&e["package"]["path"]));
+        fs::write(dir.join("rustc.stdout.log"), compiler)?;
+        for mode in ["debug", "release"] {
+            let profile = &mut e["profiles"][mode];
+            for (key, name) in [("driver", "writers"), ("cli", "write-coordinator")] {
+                let file = dir.join("binaries").join(mode).join(name);
+                fs::rename(&file, file.with_extension("exe"))?;
+                profile[key] = json!(format!("{}.exe", win(&profile[key])));
+            }
+        }
+        for row in e["commands"].as_array_mut().unwrap() {
+            let name = row["name"].as_str().unwrap();
+            let mut args = row["argv"].clone();
+            let cwd = win(&row["cwd"]);
+            if name.ends_with("-build") {
+                args[7] = json!(format!("{cwd}\\apps/write-coordinator/Cargo.toml"));
+                args[9] = json!(win(&args[9]));
+            } else if name.ends_with("-list") || name.ends_with("-recover") {
+                args[0] = json!(format!("{}.exe", win(&args[0])));
+            }
+            let mut cmd = json!({"label":name,"passed":true,"argv":args,"cwd":cwd,
+                "cleanup_verified":true,"exit_code":0,"expected_exit_code":0,
+                "report":{"exit":0,"stopped":false,"cleanup_verified":true,"timed_out":false,
+                          "output_exceeded":false,"failure":null}});
+            for stream in ["stdout", "stderr"] {
+                let saved = dir.join(format!("{name}.{stream}"));
+                fs::rename(dir.join(format!("{name}.{stream}.log")), &saved)?;
+                cmd[format!("{stream}_sha256")] = json!(sha(&saved)?);
+            }
+            fs::remove_file(dir.join(format!("{name}.process.json")))?;
+            *row = cmd;
+        }
+        e["artifact_sha256"] = json!(delivery::inventory(&dir)?);
+        let verify = |report: &Value| {
+            replay(
+                &dir,
+                &write_evidence(&dir, report),
+                "recovery",
+                &manifest,
+                "pin",
+                true,
+            )
+        };
+        let result = verify(&e);
+        assert!(result.is_ok(), "{result:?}");
+        e["profiles"]["release"]["cli"] = json!("write-coordinator");
+        assert_eq!(
+            verify(&e).err().map(|e| e.to_string()).as_deref(),
+            Some("wrong release cli")
+        );
+        Ok(())
+    }
+    #[test]
     fn both_receipts_bind_source_profiles_and_the_last_recovery_command() {
         let root = Scratch::new(&std::env::temp_dir(), "offline-coordinator").unwrap();
         let original = root.path().to_owned();
@@ -157,6 +223,45 @@ mod tests_workloads {
             })
         };
         assert!(replay(&second).is_ok());
+        // Submit changed metadata under a fresh pin, rather than
+        // invalidating the outer digest and missing the inner checks.
+        let (clean, _) = read_json_hashed(&roundtrip.join("evidence.json")).unwrap();
+        let (m, _) = read_json_hashed(&manifest).unwrap();
+        for (field, value, reason) in [
+            (
+                "/commands/1/argv/1",
+                json!("other"),
+                "wrong invocation at dirty",
+            ),
+            (
+                "/profiles/debug/cli_sha256",
+                json!("other"),
+                "wrong debug cli",
+            ),
+            (
+                "/profiles/release/verified",
+                json!(false),
+                "incomplete release",
+            ),
+        ] {
+            let mut bad = clean.clone();
+            *bad.pointer_mut(field).unwrap() = value;
+            let fresh = write_evidence(&roundtrip, &bad);
+            let result = super::replay(&roundtrip, &fresh, "roundtrip", &m, &pin, false);
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), Some(reason));
+        }
+        assert_eq!(write_evidence(&roundtrip, &clean), second);
+        // A consistent manifest cannot authorize a changed test fixture.
+        let changed = FIXTURES[1].0;
+        let path = package.join("rust-source").join(changed);
+        fs::write(&path, b"changed").unwrap();
+        let mut modified = m.clone();
+        modified["sha256"][format!("rust-source/{changed}")] = json!(sha(&path).unwrap());
+        fs::write(&manifest, modified.to_string()).unwrap();
+        let error = replay(&second).err().map(|e| e.to_string());
+        assert_eq!(error, Some(format!("fixture mismatch at {changed}")));
+        fs::write(path, FIXTURES[1].1).unwrap();
+        fs::write(&manifest, m.to_string()).unwrap();
         assert!(
             replay(&first)
                 .unwrap_err()

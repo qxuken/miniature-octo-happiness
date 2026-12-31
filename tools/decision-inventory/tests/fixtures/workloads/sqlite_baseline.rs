@@ -1,14 +1,108 @@
+// Observe the inputs to linkage inspection and the actual final hashes.
+#[cfg(all(test, unix))]
+fn sqlite<'a>(binaries: &'a BTreeMap<&str, (PathBuf, String)>) -> &'a PathBuf {
+    assert_eq!(
+        binaries.keys().copied().collect::<Vec<_>>(),
+        ["sqlite", "weekend"]
+    );
+    &binaries["sqlite"].0
+}
+#[cfg(all(test, unix))]
+thread_local! {
+    static DARWIN:std::cell::Cell<bool> = const { std::cell::Cell::new(cfg!(target_os = "macos")) };
+    static CHECKED:std::cell::RefCell<Vec<PathBuf>>=const{std::cell::RefCell::new(Vec::new())};
+}
+#[cfg(all(test, unix))]
+fn sum(binary: &Path) -> Result<String> {
+    let hash = sha(binary)?;
+    CHECKED.with_borrow_mut(|paths| paths.push(binary.to_owned()));
+    Ok(hash)
+}
 #[cfg(all(test, unix))]
 mod tests_workloads {
     use super::*;
     use crate::serialization_scale::offline_tools::{script, setup};
     #[test]
+    fn all_three_packed_headers_must_be_present_and_current() -> Result<()> {
+        let scratch = crate::support::Scratch::new(&std::env::temp_dir(), "packed-inputs")?;
+        let dir = scratch.path();
+        let files = ["main.wdb", "backup.wdb", "restored.wdb"];
+        for file in files {
+            fs::write(dir.join(file), b"WEEKDB01\x03\0\0\0")?;
+        }
+        assert!(verify_packed_images(dir).is_ok());
+        for file in files {
+            fs::write(dir.join(file), b"WEEKDB01\x02\0\0\0")?;
+            assert_eq!(
+                verify_packed_images(dir).err().map(|e| e.to_string()),
+                Some(format!("{file} did not preserve packed format 3"))
+            );
+            fs::write(dir.join(file), b"WEEKDB01\x03\0\0\0")?;
+        }
+        Ok(())
+    }
+    #[test]
+    fn all_timings_are_required_and_each_sample_series_is_pooled() {
+        let work = Work {
+            commits: 3,
+            keys: 7,
+            batch: 2,
+            payload: 16,
+            retain_every: 2,
+            reopens: 2,
+        };
+        let expected = work.expected();
+        let row = json!({
+            "oracle_digest":13_295_722_047_526_087_815_u64, "history_count":2,
+            "commit_ns":[10,11,12],"transaction_ns":[20,21,22],"pin_ns":[30,31],
+            "reopen_ns":[40,41],"reopen_verify_ns":[50,51],
+            "backup_ns":60,"restore_ns":70,"compact_ns":80
+        });
+        assert!(check_round(&row, work, &expected, "weekend").is_ok());
+        let pair = json!({"weekend":row,"sqlite":row});
+        let pooled = summarize(&[pair.clone(), pair]).unwrap();
+        for (name, low, high, count) in [
+            ("commit_ns", 11, 12, 6),
+            ("transaction_ns", 21, 22, 6),
+            ("pin_ns", 30, 31, 4),
+            ("reopen_ns", 40, 41, 4),
+            ("reopen_verify_ns", 50, 51, 4),
+        ] {
+            for engine in ["weekend", "sqlite"] {
+                assert_eq!(
+                    pooled[engine][name],
+                    json!({"samples":count,"p50_ns":low,"p95_ns":high,"p99_ns":high})
+                );
+            }
+            let mut broken = row.clone();
+            broken[name].as_array_mut().unwrap().pop();
+            assert_eq!(
+                check_round(&broken, work, &expected, "weekend")
+                    .err()
+                    .map(|e| e.to_string()),
+                Some(format!("weekend incomplete or malformed {name}"))
+            );
+        }
+        for name in ["backup_ns", "restore_ns", "compact_ns"] {
+            let mut broken = row.clone();
+            broken[name] = Value::Null;
+            assert_eq!(
+                check_round(&broken, work, &expected, "weekend")
+                    .err()
+                    .map(|e| e.to_string()),
+                Some(format!("weekend missing {name}"))
+            );
+        }
+    }
+    #[test]
     fn alternating_rounds_pin_the_runtime_and_pool_raw_timings() {
+        DARWIN.set(false);
         verify_rounds(false);
     }
 
     #[test]
     fn offline_packed_rounds_bind_arrivals_to_all_three_images() {
+        DARWIN.set(true);
         verify_rounds(true);
     }
 
@@ -51,9 +145,11 @@ cp "$FIXTURES/$name" "$2/release/$name"
             },
         )
         .unwrap();
-        for name in ["ldd", "otool"] {
-            script(&bin.join(name), "echo fixture-linkage");
-        }
+        script(&bin.join("ldd"), "test \"$#\" = 1 && echo linux-linkage");
+        script(
+            &bin.join("otool"),
+            "test \"$#\" = 2 && test \"$1\" = -L && echo darwin-linkage",
+        );
         let mut row = json!({
             "oracle_digest":14_964_336_404_429_242_912_u64, "history_count":4,
             "commit_ns":vec![1_u64;64],"transaction_ns":vec![2_u64;64],
@@ -113,8 +209,37 @@ done
         };
         let result = run(&runner, opts);
         assert_eq!(result.as_ref().err().map(|err| format!("{err:#}")), None);
+        assert_eq!(
+            CHECKED.take(),
+            ["sqlite-comparator", "weekend-sqlite-baseline"]
+                .map(|name| output.join("build/release").join(name))
+        );
         let report = delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(report["verified"], true);
+        let (linkage, sync) = if DARWIN.get() {
+            ("darwin-linkage", "F_FULLFSYNC")
+        } else {
+            ("linux-linkage", "fsync")
+        };
+        assert_eq!(report["sqlite_linkage"], linkage);
+        for round in report["rounds"].as_array().unwrap() {
+            assert_eq!(round["weekend"]["settings"]["native_sync"], sync);
+        }
+        assert_eq!(report["harness_overlay"].as_object().unwrap().len(), 6);
+        for file in [
+            "Cargo.toml",
+            "Cargo.lock",
+            "src/main.rs",
+            "src/sqlite.rs",
+            "src/workload.rs",
+            "src/arrivals.rs",
+        ] {
+            let relative = Path::new(HARNESS).join(file);
+            assert_eq!(
+                report["harness_overlay"][relative.to_str().unwrap()],
+                sha(&root.join(relative)).unwrap()
+            );
+        }
         assert_eq!(report["workload"]["packed_pages"], paced);
         assert_eq!(
             report["workload"]["write_period_us"],

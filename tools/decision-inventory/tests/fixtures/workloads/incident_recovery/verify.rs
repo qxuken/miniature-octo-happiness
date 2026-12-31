@@ -136,7 +136,68 @@ mod tests_workloads {
         };
         let baseline = replay(&e);
         assert!(baseline.is_ok(), "{baseline:?}");
+
+        // Semantic changes keep every unrelated receipt valid. These
+        // checks also detect a validator that skips one member of a set.
+        let mut wrong = e.clone();
+        wrong["commands"][1]["argv"][0] = json!("other");
+        let error = steps(dir, &wrong, false).err().map(|e| e.to_string());
+        assert_eq!(error.as_deref(), Some("wrong program at dirty"));
+        let mut wrong = e.clone();
+        wrong["artifact_sha256"]["handoff-backup-0.wdb"] = json!("wrong");
+        assert_eq!(
+            handoff(&wrong, &checkpoint)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("wrong backup 0")
+        );
+        let mut wrong = e.clone();
+        wrong["coordinator_handoff"]["old_credential_rejected"] = json!(false);
+        assert_eq!(
+            handoff(&wrong, &checkpoint)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("unverified handoff old_credential_rejected")
+        );
+        for (file, reason) in [
+            ("consumer-rustc.stdout.log", "inconsistent consumer-rustc"),
+            (
+                "restored-journal-check.stdout.log",
+                "wrong observation at restored-journal-check",
+            ),
+            (
+                "damaged-restore.stderr.log",
+                "wrong rejection at damaged-restore",
+            ),
+        ] {
+            let path = dir.join(file);
+            let saved = fs::read(&path).unwrap();
+            fs::write(&path, "unrelated").unwrap();
+            let result = observations(dir, false, &e, &checkpoint);
+            fs::write(&path, saved).unwrap();
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), Some(reason));
+        }
+        let invalid_source = "short";
+        let failure = run(Options {
+            input: dir.to_owned(),
+            evidence_sha256: sha(&dir.join("evidence.json")).unwrap(),
+            revision: source.clone(),
+            artifact_source: invalid_source.into(),
+            profile: "release".into(),
+            host: host.into(),
+        });
+        assert_eq!(
+            failure.err().map(|e| e.to_string()).as_deref(),
+            Some("full source SHA required")
+        );
         for (pointer, value, reason) in [
+            (
+                "/coordinator/sha256",
+                json!("wrong"),
+                "wrong coordinator binary",
+            ),
             ("/commands/84/argv/0", json!("unrelated"), "wrong program"),
             (
                 "/commands/0/supervision/stdout_bytes",
@@ -162,12 +223,92 @@ mod tests_workloads {
         ] {
             let mut bad = e.clone();
             *bad.pointer_mut(pointer).unwrap() = value;
-            let error = replay(&bad).unwrap_err();
+            let rejected = replay(&bad);
+            assert!(rejected.is_err());
+            let error = rejected.unwrap_err();
             assert!(
                 format!("{error:#}").contains(reason),
                 "{pointer}: {error:#}"
             );
         }
+
+        // Replay equivalent Windows streams, with independently pinned
+        // stream digests and the Windows stop code.
+        let copy = Scratch::new(&std::env::temp_dir(), "incident-streams").unwrap();
+        let mut win = e.clone();
+        for row in win["commands"].as_array_mut().unwrap() {
+            let label = row["name"].as_str().unwrap();
+            let stopped = row["supervision"]["stopped"] == true;
+            let code = if stopped {
+                238
+            } else {
+                row["exit_code"].as_i64().unwrap()
+            };
+            let mut command = json!({"label":label,"passed":true,"argv":row["argv"],"cleanup_verified":true,
+                 "exit_code":code,"expected_exit_code":(!stopped).then_some(code),
+                 "report":{"exit":code,"stopped":stopped,"cleanup_verified":true,"timed_out":false,
+                           "output_exceeded":false,"failure":null}});
+            for stream in ["stdout", "stderr"] {
+                let file = format!("{label}.{stream}");
+                let saved = copy.path().join(&file);
+                fs::copy(dir.join(format!("{file}.log")), &saved).unwrap();
+                command[format!("{stream}_sha256")] = json!(sha(&saved).unwrap());
+            }
+            *row = command;
+        }
+        win["artifact_sha256"] = json!(qualification_inventory(copy.path(), &[]).unwrap());
+        assert!(steps(copy.path(), &win, true).is_ok());
+        assert!(observations(copy.path(), true, &win, &checkpoint).is_ok());
+        // Bind the stream-only checks to the Windows file layout, including
+        // the debug consumer in an otherwise release-mode package.
+        let host = "x86_64-pc-windows-msvc";
+        win["consumer_rustc"] = json!(format!("host: {host}"));
+        let home = copy.path();
+        fs::create_dir(home.join("binaries")).unwrap();
+        for name in [
+            "fixture.logical",
+            "restored.logical",
+            "handoff-checkpoint.json",
+            "handoff-backup-0.wdb",
+            "handoff-backup-1023.wdb",
+            "handoff-backup-server.wdb",
+        ] {
+            fs::copy(dir.join(name), home.join(name)).unwrap();
+        }
+        for role in ["admin", "coordinator", "consumer"] {
+            fs::copy(
+                dir.join("binaries").join(role),
+                home.join(format!("binaries/{role}.exe")),
+            )
+            .unwrap();
+            let original = e[role]["path"].as_str().unwrap();
+            let binary = json!(format!("C:{}.exe", original.replace('/', "\\")));
+            win[role]["path"] = binary.clone();
+            for row in win["commands"].as_array_mut().unwrap() {
+                if row["argv"][0] == original {
+                    row["argv"][0] = binary.clone();
+                }
+            }
+        }
+        let compiler = home.join("consumer-rustc.stdout");
+        fs::write(&compiler, win["consumer_rustc"].as_str().unwrap()).unwrap();
+        for row in win["commands"].as_array_mut().unwrap() {
+            if row["label"] == "consumer-rustc" {
+                row["stdout_sha256"] = json!(sha(&compiler).unwrap());
+            }
+        }
+        win["artifact_sha256"] = json!(qualification_inventory(home, &[]).unwrap());
+        let file = home.join("evidence.json");
+        fs::write(&file, win.to_string()).unwrap();
+        let status = run(Options {
+            input: home.to_owned(),
+            evidence_sha256: sha(&file).unwrap(),
+            revision: source.clone(),
+            artifact_source: artifact.clone(),
+            profile: "release".into(),
+            host: host.into(),
+        });
+        assert!(status.is_ok(), "{status:#?}");
         fs::write(
             dir.join("handoff-final-observer.stdout.log"),
             "coordinator 7 999 journals 2 slots 0 1023",

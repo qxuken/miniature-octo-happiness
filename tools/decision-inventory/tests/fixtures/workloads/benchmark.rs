@@ -1,18 +1,45 @@
 #[cfg(all(test, unix))]
-mod tests_workloads {
+pub(crate) mod tests_workloads {
     use super::*;
+    #[test]
+    fn retained_history_size_supersedes_the_memory_sample() -> anyhow::Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "benchmark-last")?;
+        let history = tmp.path().join("history.db");
+        let rows: Vec<_> = BASE
+            .iter()
+            .map(|&(name, operations, _)| Row {
+                name: name.into(),
+                operations,
+                elapsed: 1,
+                bytes: match name {
+                    "codec_memory_image" => 8,
+                    "file_retained_history_image" => 12,
+                    _ => 0,
+                },
+            })
+            .collect();
+        fs::write(&history, [0; 12])?;
+        assert!(workload(&rows, false, tmp.path(), 1.0).is_ok());
+        fs::write(&history, [0; 8])?;
+        assert_eq!(
+            workload(&rows, false, tmp.path(), 1.0)
+                .unwrap_err()
+                .to_string(),
+            "benchmark final history image size mismatch"
+        );
+        Ok(())
+    }
+
     // Alternate two distinct timings, so dropping either run also changes
     // the expected median. Keep the transcript, digest and image independent
     // of parse(), workload() and summarize().
-    #[test]
-    fn compact_replay_binds_both_samples_and_the_later_history() -> anyhow::Result<()> {
-        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "compact-benchmark")?;
-        let root = tmp.path();
-        let tree = root.join("source");
-        fs::create_dir_all(tree.join("tools"))?;
-        fs::write(tree.join("Cargo.lock"), "locked")?;
-        fs::write(tree.join("tools/benchmark.rs"), "benchmark")?;
-        let files = json!(snapshot(&tree)?);
+    pub(crate) fn compact_receipt(
+        root: &Path,
+        tree: &Path,
+        revision: &str,
+    ) -> anyhow::Result<Value> {
+        fs::create_dir_all(root)?;
+        let files = json!(snapshot(tree)?);
         let mut raw = [format!("{HEADER}\n"), format!("{HEADER}\n")];
         let mut summary = SUMMARY.to_owned();
         for (idx, &(name, count, image)) in BASE.iter().chain(COMPACT).enumerate() {
@@ -79,9 +106,21 @@ mod tests_workloads {
         }
         let path = root.join("summary.csv");
         fs::write(&path, summary)?;
-        let report = json!({"scope":SCOPE,"source":"fixture","git_identity_available":true,"dirty":false,"cancelled":false,"passed":true,
+        let report = json!({"scope":SCOPE,"source":revision,"git_identity_available":true,"dirty":false,"cancelled":false,"passed":true,
             "source_hashes":files,"benchmark_source_sha256":files["tools/benchmark.rs"],"compact":true,"requested_runs":2,
             "summary_sha256":sha(&path)?,"raw_csv_sha256":hashes,"commands":commands});
+        fs::write(root.join("evidence.json"), report.to_string())?;
+        Ok(report)
+    }
+    #[test]
+    fn compact_replay_binds_both_samples_and_the_later_history() -> anyhow::Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "compact-benchmark")?;
+        let root = tmp.path();
+        let tree = root.join("source");
+        fs::create_dir_all(tree.join("tools"))?;
+        fs::write(tree.join("Cargo.lock"), "locked")?;
+        fs::write(tree.join("tools/benchmark.rs"), "benchmark")?;
+        let report = compact_receipt(root, &tree, "fixture")?;
         let check = |value: &Value| {
             fs::write(root.join("evidence.json"), value.to_string()).unwrap();
             verify(root, "fixture", &tree)
@@ -90,6 +129,18 @@ mod tests_workloads {
             check(&report).ok().map(|r| r["runs"].clone()),
             Some(json!(2))
         );
+        let build = &report["commands"][2];
+        assert_eq!(successful_command(root, build, "build").ok(), Some(1.0));
+        let stderr = root.join("build.stderr.log");
+        fs::write(&stderr, "extra")?;
+        assert_eq!(
+            successful_command(root, build, "build")
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("benchmark build stderr transcript length mismatch")
+        );
+        fs::write(stderr, "")?;
         for (index, reason) in [
             (2, "missing benchmark build target"),
             (4, "benchmark sample 2 used different arguments"),
@@ -184,6 +235,7 @@ file_compaction_without_retention,1,1,4");}
         assert_eq!(result.as_ref().err().map(|e| format!("{e:#}")), None);
         let report = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(report["passed"], true);
+        assert_eq!(report["raw_csv_sha256"].as_array().map(Vec::len), Some(2));
         assert_eq!(report["benchmark_source_sha256"], sha(&source).unwrap());
         assert_eq!(
             report["benchmark_binary_sha256"],

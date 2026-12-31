@@ -10,10 +10,24 @@ use syn::{
 
 type Fragments = BTreeMap<String, Vec<(Option<&'static str>, String)>>;
 
+#[path = "trace/allocator_inputs.rs"]
+mod allocator_inputs;
 #[path = "trace/artifact_inputs.rs"]
 mod artifact_inputs;
+#[path = "trace/controller_inputs.rs"]
+mod controller_inputs;
+#[path = "trace/dispatch_inputs.rs"]
+mod dispatch_inputs;
+#[path = "trace/foreign_inputs.rs"]
+mod foreign_inputs;
+#[path = "trace/legacy_inputs.rs"]
+mod legacy_inputs;
+#[path = "trace/native_inputs.rs"]
+mod native_inputs;
 #[path = "trace/peer_inputs.rs"]
 mod peer_inputs;
+#[path = "trace/predicate_inputs.rs"]
+mod predicate_inputs;
 #[path = "trace/probe_inputs.rs"]
 mod probe_inputs;
 #[path = "trace/quota_inputs.rs"]
@@ -24,8 +38,25 @@ mod resource_inputs;
 mod snapshot_inputs;
 #[path = "trace/supervisor_inputs.rs"]
 mod supervisor_inputs;
+#[path = "trace/sync_inputs.rs"]
+mod sync_inputs;
 #[path = "trace/windows_inputs.rs"]
 mod windows_inputs;
+
+fn fixture_module(key: &str) -> (String, Option<&'static str>) {
+    let (family, relative) = key.split_once('/').unwrap();
+    let (relative, nested) = match (family, relative) {
+        ("workloads", "supervise/unix.rs") => ("supervise.rs", Some("unix")),
+        ("workloads", "maintenance_space/native.rs") => ("maintenance_space.rs", Some("native")),
+        _ => (relative, None),
+    };
+    let file = match family {
+        "artifacts" | "planning" | "workloads" => format!("xtask/src/{relative}"),
+        "local" => relative.to_owned(),
+        _ => panic!("unexpected fixture directory {family}"),
+    };
+    (file, nested)
+}
 
 // Discover only test fragments stored alongside the runner. Map a fragment
 // to its original module without modifying the checkout or its source spans.
@@ -50,19 +81,7 @@ fn fixtures() -> &'static Fragments {
                     && path.extension().is_some_and(|s| s == "rs"),
                 "unexpected fixture {path:?}"
             );
-            let (family, relative) = key.split_once('/').unwrap();
-            let (relative, nested) = match (family, relative) {
-                ("workloads", "supervise/unix.rs") => ("supervise.rs", Some("unix")),
-                ("workloads", "maintenance_space/native.rs") => {
-                    ("maintenance_space.rs", Some("native"))
-                }
-                _ => (relative, None),
-            };
-            let file = match family {
-                "artifacts" | "planning" | "workloads" => format!("xtask/src/{relative}"),
-                "local" => relative.to_owned(),
-                _ => panic!("unexpected fixture directory {family}"),
-            };
+            let (file, nested) = fixture_module(key);
             assert!(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("../..")
@@ -84,15 +103,26 @@ fn fingerprint() -> String {
         include_str!("trace.rs"),
         include_str!("trace/probes.rs"),
         include_str!("trace/check.rs"),
+        include_str!("trace/checked.rs"),
         include_str!("trace/comparison.rs"),
         include_str!("trace/scope.rs"),
         include_str!("trace/peer_inputs.rs"),
+        include_str!("trace/allocator_inputs.rs"),
+        include_str!("trace/foreign_inputs.rs"),
+        include_str!("trace/legacy_inputs.rs"),
+        include_str!("trace/native_inputs.rs"),
+        include_str!("trace/predicate_inputs.rs"),
         include_str!("trace/probe_inputs.rs"),
         include_str!("trace/artifact_inputs.rs"),
+        include_str!("trace/controller_inputs.rs"),
+        include_str!("trace/dispatch_inputs.rs"),
         include_str!("trace/snapshot_inputs.rs"),
+        include_str!("trace/socket_checks.rs"),
         include_str!("trace/resource_inputs.rs"),
         include_str!("trace/quota_inputs.rs"),
         include_str!("trace/supervisor_inputs.rs"),
+        include_str!("trace/sync_inputs.rs"),
+        include_str!("trace/sync_actions.rs"),
         include_str!("trace/windows_inputs.rs"),
         include_str!("plan/catalog.rs"),
     ] {
@@ -188,6 +218,84 @@ impl Edits {
             _ => {}
         }
     }
+    fn collect<'a>(node: &'a syn::Expr, leaves: &mut Vec<&'a syn::Expr>) {
+        match node {
+            syn::Expr::Binary(x) if matches!(x.op, syn::BinOp::And(_) | syn::BinOp::Or(_)) => {
+                Self::collect(&x.left, leaves);
+                Self::collect(&x.right, leaves);
+            }
+            syn::Expr::Paren(p) => Self::collect(&p.expr, leaves),
+            syn::Expr::Group(p) => Self::collect(&p.expr, leaves),
+            _ => leaves.push(node),
+        }
+    }
+
+    // With a single binding and a parenthesized Boolean RHS, the number
+    // of successful operands cannot describe the skipped OR branches.
+    // Preserve the let and evaluate the original leaves in place. Only
+    // record completed decisions, including failed pattern matches.
+    fn guarded_binding(
+        &mut self,
+        branch: &syn::ExprIf,
+        id: usize,
+        binding: &syn::ExprLet,
+        rhs: &syn::Expr,
+    ) {
+        let mut leaves = vec![];
+        Self::collect(rhs, &mut leaves);
+        if !(1..=14).contains(&leaves.len())
+            || leaves.iter().any(|x| matches!(x, syn::Expr::Let(_)))
+        {
+            return;
+        }
+        // Atom zero starts false (2) and becomes true (4) only after
+        // a successful binding. The Boolean RHS fills the higher bits.
+        let row = format!("__r1_guard_{id}");
+        self.surround(
+            branch.span().byte_range(),
+            format!("{{let {row}=::std::cell::Cell::new(2u32);"),
+            "}",
+        );
+        self.surround(
+            binding.span().byte_range(),
+            String::new(),
+            &format!(" && {{{row}.set(4);true}}"),
+        );
+        for (n, leaf) in leaves.into_iter().enumerate() {
+            self.surround(
+                leaf.span().byte_range(),
+                format!("crate::__r1::atom(&{row},{},", n + 1),
+                ")",
+            );
+        }
+        let pos = branch.cond.span().byte_range();
+        let hits = |outcome: bool| {
+            let mut hits = format!("crate::__r1::verdict({id},{row}.get(),{outcome});");
+            if let Some(site) = self.binary.get(&(pos.start, pos.end)) {
+                hits.push_str(&format!(
+                    "crate::__r1::verdict({site},{row}.get(),{outcome});"
+                ));
+            }
+            if let Some(site) = self.at("pattern_test", binding.let_token.span.byte_range().start) {
+                hits.push_str(&format!(
+                    "crate::__r1::hit({site},u32::from({row}.get() & 4 != 0));"
+                ));
+            }
+            hits
+        };
+        let then = format!("{{{}", hits(true));
+        let otherwise = format!("{{{}", hits(false));
+        if let Some((_, other)) = &branch.else_branch {
+            self.surround(branch.then_branch.span().byte_range(), then, "}");
+            self.surround(other.span().byte_range(), otherwise, "}");
+        } else {
+            self.surround(
+                branch.then_branch.span().byte_range(),
+                then,
+                &format!("}}else{otherwise}}}"),
+            );
+        }
+    }
     // In an && chain the number of successful operands identifies the
     // first false operand. Record it only on branch entry: a ? or return
     // in the condition never enters either branch. Keep bindings in place.
@@ -207,6 +315,9 @@ impl Edits {
         let mut parts = vec![];
         let mut prefixes = vec![];
         flatten(&branch.cond, &mut parts, &mut prefixes);
+        if let [Expr::Let(binding), rhs @ Expr::Paren(_)] = parts.as_slice() {
+            return self.guarded_binding(branch, id, binding, rhs);
+        }
         if !(2..=15).contains(&parts.len())
             || !parts.iter().any(|p| matches!(p, Expr::Let(_)))
             // Parenthesized Boolean subtrees have a different mask.
@@ -256,18 +367,7 @@ impl Edits {
     fn compound(&mut self, site: Option<usize>, expr: &syn::Expr) {
         let Some(id) = site else { return };
         let mut leaves = vec![];
-        fn collect<'a>(node: &'a syn::Expr, leaves: &mut Vec<&'a syn::Expr>) {
-            match node {
-                syn::Expr::Binary(x) if matches!(x.op, syn::BinOp::And(_) | syn::BinOp::Or(_)) => {
-                    collect(&x.left, leaves);
-                    collect(&x.right, leaves);
-                }
-                syn::Expr::Paren(p) => collect(&p.expr, leaves),
-                syn::Expr::Group(p) => collect(&p.expr, leaves),
-                _ => leaves.push(node),
-            }
-        }
-        collect(expr, &mut leaves);
+        Self::collect(expr, &mut leaves);
         if !(2..=15).contains(&leaves.len())
             || leaves.iter().any(|a| matches!(a, syn::Expr::Let(_)))
         {
@@ -340,7 +440,10 @@ impl<'ast> Visit<'ast> for Edits {
                     && let syn::Pat::Ident(name) = &t.elems[0]
                     && name.subpat.is_none()
                     && name.by_ref.is_none()
-                    && matches!(name.ident.to_string().as_str(), "arg" | "parent")
+                    && matches!(
+                        name.ident.to_string().as_str(),
+                        "arg" | "parent" | "v" | "key"
+                    )
                 {
                     for id in [
                         site,
@@ -502,7 +605,57 @@ fn maintenance_adapter_requires_the_exact_controller_calls() {
 // Pad at the end so even the final '?' stays at its original offset.
 fn offline_inputs(file: &str, src: &str) -> String {
     let inputs: &[(&str, &str, usize)] = match file {
-        "xtask/src/artifact_trace.rs" | "xtask/src/toolchain.rs" if cfg!(unix) => {
+        "tests/support/allocator.rs" => return allocator_inputs::adapt(src),
+        "fuzz/src/foreign.rs" => return foreign_inputs::adapt(src),
+        "tools/resource-envelope/build.rs" => &[
+            ("env!(\"CARGO_MANIFEST_DIR\")", "&archived::manifest()", 1),
+            ("println!", "m::out!", 3),
+        ],
+        "examples/native_faults.rs" if cfg!(unix) => return native_inputs::adapt(src),
+        "tools/quota/fixture.rs" if cfg!(unix) => return native_inputs::quota(src),
+        "fuzz/src/peer.rs" => &[("protocol::command(", "recorded::command(", 2)],
+        "fuzz/src/registers.rs" => &[("reopen(&mut databases", "reload(&mut databases", 3)],
+        "fuzz/src/operations.rs" => &[
+            ("destination.arm(", "destination.set(", 2),
+            (".crash(if power", ".reset(if power", 1),
+        ],
+        "fuzz/src/history.rs" => &[
+            ("target.arm(step, fault)", "target.set(step, fault)", 1),
+            (".crash(if power", ".reset(if power", 1),
+        ],
+        "fuzz/src/derive.rs" => &[(
+            "syn::parse2::<syn::File>(output)",
+            "sxt::parse2::<syn::File>(output)",
+            1,
+        )],
+        "fuzz/src/coordinator.rs" => &[
+            (
+                "protocol::handle(&mut db, command)",
+                "recorder::handle(&mut db, command)",
+                1,
+            ),
+            (
+                "sequenced::handle(&mut db, &command)",
+                "recorder::ordered(&mut db, &command)",
+                1,
+            ),
+            ("sequenced::admit(&db)", "recorder::admit(&db)", 1),
+        ],
+        "xtask/src/artifact_trace.rs"
+        | "xtask/src/abi.rs"
+        | "xtask/src/delivered_faults.rs"
+        | "xtask/src/study_upgrade.rs"
+        | "xtask/src/delivery.rs"
+        | "xtask/src/delivery_matrix.rs"
+        | "xtask/src/r1_plan/qualify/dispatch/capture.rs"
+        | "xtask/src/r1_plan/qualify/worker.rs"
+        | "xtask/src/c_sanitizers.rs"
+        | "xtask/src/trace_process.rs"
+        | "xtask/src/toolchain.rs"
+        | "xtask/src/coverage.rs"
+        | "xtask/src/mutations/preview.rs"
+            if cfg!(unix) =>
+        {
             return artifact_inputs::adapt(file, src);
         }
         "tools/resource-envelope/src/resilience.rs" if cfg!(unix) => {
@@ -519,21 +672,55 @@ fn offline_inputs(file: &str, src: &str) -> String {
         "xtask/src/monthly_workload.rs" | "xtask/src/resource_campaign.rs" if cfg!(unix) => {
             return resource_inputs::adapt(file, src);
         }
+        // The verifier is nested in main. In unit-test builds call
+        // it with a small database before reaching native maintenance.
+        "examples/storage_lifecycle.rs" => &[(
+            r#"let directory = PathBuf::from(
+        std::env::args_os()
+            .nth(1)
+            .expect("provide a new output directory"),
+    );"#,
+            "#[cfg(test)] return tests_local::run(verify); #[allow(unreachable_code)] let directory = PathBuf::from(lifecycle_argument());",
+            1,
+        )],
         "examples/recovery_scale.rs" => {
             &[("[1000, 2000, 4000, 8000, 16000]", "[1, 2, 4, 8, 16]", 1)]
         }
+        "tools/monthly_workload.rs" => &[
+            ("std::env::args()", "fixture_args()", 1),
+            ("std::process::exit(70)", "interrupted()", 1),
+        ],
         "examples/rust_package/src/main.rs" | "tools/serialization-scale/src/main.rs" => {
             &[("std::env::args()", "fixture_args()", 1)]
         }
         "xtask/src/supervise.rs" if cfg!(unix) => return supervisor_inputs::adapt(src),
+        "xtask/src/interactive.rs" if cfg!(unix) => return supervisor_inputs::interactive(src),
         "xtask/src/probe.rs" if cfg!(unix) => return probe_inputs::adapt(src),
-        "xtask/src/support.rs" if cfg!(unix) => return supervisor_inputs::capture(src),
+        "xtask/src/support.rs" if cfg!(unix) => {
+            return artifact_inputs::adapt(file, &supervisor_inputs::capture(src));
+        }
         "xtask/src/quota_guest.rs" | "xtask/src/quota_host.rs" | "xtask/src/quota_writeback.rs"
             if cfg!(target_os = "linux") =>
         {
             return quota_inputs::adapt(file, src);
         }
         "xtask/src/mutations_windows.rs" if cfg!(unix) => &[
+            (
+                "parse_inventory(COORDINATOR_CASES)",
+                "parse_local_set(COORDINATOR_CASES)",
+                1,
+            ),
+            (
+                "parse_inventory(include_str!",
+                "parse_local_set(include_str!",
+                1,
+            ),
+            (r#"println!("{}", case.name);"#, "list_case(&case.name);", 1),
+            (
+                "#[cfg(windows)]\n    if report.stopped",
+                "#[cfg(test)]   \n    if report.stopped",
+                1,
+            ),
             (
                 "#[cfg(windows)]\nfn invoke(",
                 "#[cfg(test)]   \nfn invoke(",
@@ -552,6 +739,18 @@ fn offline_inputs(file: &str, src: &str) -> String {
             ),
         ],
         "xtask/src/faults.rs" => &[
+            (r#"cfg!(target_os = "linux")"#, "simulated::linux()", 1),
+            (
+                r#"Path::new("/seed/package")"#,
+                r#"&run.root.join("package")"#,
+                1,
+            ),
+            (
+                r#"Path::new("/seed/inputs")"#,
+                r#"&run.root.join("inputs")"#,
+                1,
+            ),
+            ("env::vars()", "vars()", 1),
             ("supervise::run(&request)", "simulated::run(&request)", 2),
             (
                 r#"PathBuf::from("/faults/case")"#,
@@ -560,7 +759,12 @@ fn offline_inputs(file: &str, src: &str) -> String {
             ),
         ],
         "xtask/src/package.rs" => &[("run.task([", "run.mock([", 1)],
-        "xtask/src/msrv.rs" => &[
+        "xtask/src/msrv.rs" if cfg!(unix) => &[
+            (
+                "#[cfg(windows)]\nfn run_trace(",
+                "#[cfg(test)]   \nfn win_trace(",
+                1,
+            ),
             ("std::env::current_exe()", "fixture_task(&run.root)", 1),
             (
                 "crate::macos_volume::host_volume(runtime.path())",
@@ -617,6 +821,7 @@ fn windows_mutations_route_every_command_and_proof_to_the_transcript() {
     assert_eq!(out.len(), src.len());
     assert_eq!(out.find("let result = "), src.find("let result = "));
     for call in [
+        "#[cfg(windows)]\n    if report.stopped",
         "crate::trace_process::run(",
         "crate::trace_process::write_proof(",
     ] {
@@ -637,8 +842,16 @@ fn offline_faults_redirect_both_dispatches_and_the_full_volume_path() {
     assert_eq!(out.matches("simulated::run(&request)").count(), 2);
     assert!(!out.contains("supervise::run("));
     assert!(!out.contains("/faults/case"));
+    assert!(!out.contains("env::vars()"));
     assert_eq!(out.find("let exercise_pid"), src.find("let exercise_pid"));
-    for needle in ["supervise::run(", "/faults/case"] {
+    for needle in [
+        "supervise::run(",
+        "/faults/case",
+        "env::vars()",
+        "/seed/package",
+        "/seed/inputs",
+        r#"cfg!(target_os = "linux")"#,
+    ] {
         let changed = src.replacen(needle, "changed", 1);
         assert!(
             std::panic::catch_unwind(|| offline_inputs("xtask/src/faults.rs", &changed)).is_err()
@@ -650,7 +863,37 @@ fn offline_faults_redirect_both_dispatches_and_the_full_volume_path() {
 #[test]
 fn consumer_and_controller_boundaries_reject_stale_inputs() {
     for (file, input) in [
+        ("tools/resource-envelope/build.rs", "println!"),
         ("xtask/src/check.rs", "std::env::current_exe()"),
+        ("xtask/src/check.rs", "println!(\n            \"{}\","),
+        ("xtask/src/mutations.rs", "println!(\"{}\", c.name);"),
+        (
+            "xtask/src/mutations_windows.rs",
+            "parse_inventory(COORDINATOR_CASES)",
+        ),
+        (
+            "xtask/src/mutations_windows.rs",
+            "parse_inventory(include_str!",
+        ),
+        (
+            "xtask/src/mutations_windows.rs",
+            r#"println!("{}", case.name);"#,
+        ),
+        (
+            "xtask/src/delivered_faults.rs",
+            "validate(&row, mode as u32)",
+        ),
+        (
+            "xtask/src/delivered_faults.rs",
+            "validate(&bad, mode as u32)",
+        ),
+        ("xtask/src/delivered_faults.rs", "combine(&a, &b, 1)"),
+        ("xtask/src/study_upgrade.rs", "fs::remove_dir_all(&runtime)"),
+        ("xtask/src/main.rs", "Cli::parse()"),
+        ("xtask/src/main.rs", "std::process::exit(1)"),
+        ("xtask/src/main.rs", "run.capture("),
+        ("tools/atomic-model/src/main.rs", "std::env::args()"),
+        ("tools/atomic-model/src/budget.rs", "std::env::args()"),
         ("xtask/src/fuzz.rs", r#"cfg!(target_os = "linux")"#),
         (
             "tools/replica-progress-fixture/src/main.rs",
@@ -687,9 +930,17 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
     let mut out = windows_inputs::adapt(file, src)
         .or_else(|| peer_inputs::adapt(file, src))
         .or_else(|| snapshot_inputs::adapt(file, src))
+        .or_else(|| predicate_inputs::adapt(file, src))
         .unwrap_or_else(|| offline_inputs(file, src));
+    out = controller_inputs::adapt(file, &out);
+    out = dispatch_inputs::adapt(file, out);
+    if cfg!(unix) {
+        out = sync_inputs::adapt(file, out);
+        out = legacy_inputs::adapt(file, out);
+    }
     if cfg!(target_os = "macos") && file == "xtask/src/maintenance_space.rs" {
         out = resource_inputs::pressure(&maintenance_transcript(src));
+        out = windows_inputs::quota_transcript(&out);
         out.push_str("\n#[cfg(test)] const PRIVATE_TRANSCRIPT: () = ();\n");
     }
     let mut replace = |input: &str, replacement: &str| {
@@ -698,18 +949,66 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
         out = out.replace(input, &format!("{replacement:width$}", width = input.len()));
     };
     match file {
+        "tools/atomic-model/src/main.rs" | "tools/atomic-model/src/budget.rs" => {
+            replace("std::env::args()", "model_args()")
+        }
+        "xtask/src/main.rs" if cfg!(unix) => {
+            replace("Cli::parse()", "dry_cli()");
+            replace("std::process::exit(1)", "dry_exit(1)");
+            replace("run.capture(", "run.tracked(");
+        }
         "xtask/src/check.rs" if cfg!(unix) => {
-            replace("std::env::current_exe()", "tests_artifacts::tool()")
+            replace("std::env::current_exe()", "tests_artifacts::tool()");
+            replace("println!(\n            \"{}\",", "planned( \n");
+        }
+        "xtask/src/mutations.rs" if cfg!(unix) => {
+            replace("println!(\"{}\", c.name);", "listed(&c.name);")
         }
         "xtask/src/fuzz.rs" if cfg!(unix) => {
-            replace(r#"cfg!(target_os = "linux")"#, "tests_artifacts::linux()")
+            replace(r#"cfg!(target_os = "linux")"#, "tests_artifacts::linux()");
+            replace("let lock_changed = sha(", "let lock_changed = pin(");
         }
         "tools/replica-progress-fixture/src/main.rs" => {
-            replace("std::env::args()", "fixture_args()")
+            replace("std::env::args()", "fixture_args()");
+            replace(
+                "#[cfg(windows)]\n        \"keygen\"",
+                "#[cfg(test)]   \n        \"keygen\"",
+            );
+            replace("credentials::keygen(", "tests_local::record(");
+        }
+        // Only these two constant methods are called exclusively at runtime.
+        // Permit instrumentation inside the unchanged match in private copies.
+        "xtask/src/maintenance_space.rs" => {
+            replace("const fn errno(self)", "      fn errno(self)");
+        }
+        "xtask/src/windows_volume.rs" => {
+            replace("const fn bytes(self)", "      fn bytes(self)");
+        }
+        "xtask/src/monthly_workload.rs" if cfg!(unix) => {
+            replace("libc::RUSAGE_CHILDREN", "rss_selector()");
+            replace(r#"if cfg!(target_os = "macos")"#, "if rss_in_bytes()");
+        }
+        "xtask/src/serialization_scale.rs" | "xtask/src/study_upgrade.rs" if cfg!(unix) => {
+            replace(r#"if cfg!(target_os = "linux")"#, "if crate::linux_args()");
+        }
+        "xtask/src/resource_campaign.rs" if cfg!(unix) => {
+            // Vary only command construction inputs, never the OS
+            // assumptions of the namespace oracle or real build tools.
+            replace(
+                r#"let filesystem = if cfg!(target_os = "linux")"#,
+                "let filesystem = if crate::linux_args()",
+            );
+            replace(r#"if cfg!(target_os = "macos")"#, "if !crate::linux_args()");
+            replace(r#"if cfg!(target_os = "linux")"#, "if crate::linux_args()");
         }
         "tools/decision-inventory/src/discovery.rs" => {
+            replace("fs::symlink_metadata(&lock)", "tests_local::probe(&lock)");
             replace(r#"Command::new("cargo")"#, "tests_local::cargo()")
         }
+        "tools/decision-inventory/src/review.rs" => replace(
+            "name.clone(), read(root, name)?",
+            "name.clone(), late(root, name)?",
+        ),
         "tools/sqlite-baseline/src/main.rs" | "tools/sqlite-baseline/src/sqlite.rs" => {
             if file.ends_with("/main.rs") {
                 replace("std::env::args()", "sim::args()");
@@ -737,6 +1036,33 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
         out.push_str("\npub(super) fn sample(label: &str) -> (impl Drop, PathBuf) { let s=Source::new(label); s.catalog(&[\"Cargo.toml\"]); let root=s.0.clone(); (s,root) }\n");
         out.push_str("\n}\n");
     }
+    if matches!(
+        file,
+        "examples/storage_lifecycle.rs"
+            | "examples/recovery_scale.rs"
+            | "tools/incident-recovery/src/main.rs"
+            | "tools/resource-envelope/src/compound.rs"
+            | "tools/resource-envelope/src/breadth.rs"
+            | "tools/resource-envelope/src/resilience.rs"
+            | "tools/resource-envelope/src/space.rs"
+            | "fuzz/src/coordinator.rs"
+            | "fuzz/src/crash.rs"
+            | "fuzz/src/image.rs"
+            | "fuzz/src/operations.rs"
+            | "fuzz/src/peer.rs"
+            | "fuzz/src/snapshot.rs"
+            | "fuzz/src/registers.rs"
+            | "fuzz/src/schedule.rs"
+            | "fuzz/src/adversarial.rs"
+            | "fuzz/src/typed.rs"
+            | "fuzz/src/values.rs"
+            | "fuzz/src/crdt.rs"
+            | "fuzz/src/namespace.rs"
+            | "fuzz/src/history.rs"
+            | "tools/monthly_workload.rs"
+    ) {
+        out = count_checks(&out);
+    }
     if let Some(fragments) = fixtures().get(file) {
         for (nested, fragment) in fragments {
             if let Some(name) = nested {
@@ -755,6 +1081,9 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
                     }
                 }
                 out.insert_str(at, &format!("\n{fragment}\n"));
+                if file == "xtask/src/supervise.rs" && *name == "unix" {
+                    out.insert_str(at, &supervisor_inputs::native_setup(src));
+                }
                 continue;
             }
             out.push('\n');
@@ -766,32 +1095,75 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
 }
 
 const FUZZ: &str = "weekend-db-fuzz::weekend_db_fuzz";
+const BUILD_DRIVER: &str = "weekend-resource-envelope::build-script-build";
+const DRIVER_TEST: &str = "tools/resource-envelope/tests/archived_engine.rs";
 const DERIVES: &str = "crates/weekend-db-macros/src/";
+const REPLACEMENT: &str = "src/storage/replacement.rs";
+const PRIVATE_IMPORTS: &[(&str, &str)] = &[
+    (
+        "fuzz/src/derive.rs",
+        "crates/weekend-db-macros/src/model.rs",
+    ),
+    (
+        "fuzz/src/derive.rs",
+        "crates/weekend-db-macros/src/record.rs",
+    ),
+    (
+        "fuzz/src/derive.rs",
+        "crates/weekend-db-macros/src/resolution.rs",
+    ),
+    ("fuzz/src/namespace.rs", REPLACEMENT),
+    ("fuzz/src/values.rs", "tests/support/mod.rs"),
+];
 const COORD: &str = "apps/write-coordinator/src/native/";
+const PEER_PROTOCOL: &str = "apps/study-peer/src/native/protocol.rs";
 
 // Only modules included directly in the fuzz library can refer to a
 // probe in that crate. Keep the linked engine and other packages intact.
 fn fuzz_include(file: &str) -> bool {
-    file.starts_with(DERIVES) || file.starts_with(COORD)
+    PRIVATE_IMPORTS
+        .iter()
+        .any(|&(_, included)| included == file)
+        || file.starts_with(COORD)
+        || matches!(file, PEER_PROTOCOL | "examples/support/study.rs")
 }
 
-// The fuzz test target imports the macro sources directly, while another
-// dependency compiles them as a proc macro. Only the former has our probes.
+// Importers need staging even when only their imported module has probes.
+fn private_importer(file: &str) -> bool {
+    PRIVATE_IMPORTS.iter().any(|(parent, _)| *parent == file)
+}
+
+// Only the direct import can refer to the probes. The engine and proc
+// macro dependencies compile the original files in the same Cargo run.
 fn stage(root: &Path, target: &str, file: &str, mut output: String) {
+    // Keep Cargo's real build script intact. Compile only the instrumented
+    // copy as an integration test, even when the same package is built later.
+    if target == BUILD_DRIVER {
+        assert_eq!(file, "tools/resource-envelope/build.rs");
+        let path = root.join(DRIVER_TEST);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        use std::io::Write;
+        fs::File::create_new(path)
+            .unwrap()
+            .write_all(output.as_bytes())
+            .unwrap();
+        return;
+    }
     if target == FUZZ {
-        if let Some(name) = file.strip_prefix(DERIVES) {
-            fs::write(root.join(format!("fuzz/src/__r1_{name}")), output).unwrap();
-            return;
-        }
-        if file == "fuzz/src/derive.rs" {
-            for name in ["model.rs", "record.rs", "resolution.rs"] {
-                let from = format!("../../{DERIVES}{name}");
-                assert_eq!(output.matches(&from).count(), 1);
-                output = output.replace(&from, &format!("__r1_{name}"));
-                let path = root.join(format!("fuzz/src/__r1_{name}"));
-                // The order of the input modules must not matter.
-                if !path.exists() {
-                    fs::copy(root.join(DERIVES).join(name), path).unwrap();
+        for &(parent, module) in PRIVATE_IMPORTS {
+            let name = module.rsplit('/').next().unwrap();
+            let shadow = root.join(format!("fuzz/src/__r1_{name}"));
+            if file == module {
+                fs::write(shadow, output).unwrap();
+                return;
+            }
+            if file == parent {
+                let from = format!(r#"#[path = "../../{module}"]"#);
+                assert_eq!(output.matches(&from).count(), 1, "{file}");
+                output = output.replace(&from, &format!(r#"#[path = "__r1_{name}"]"#));
+                // Either side of the import can be staged first.
+                if !shadow.exists() {
+                    fs::copy(root.join(module), shadow).unwrap();
                 }
             }
         }
@@ -844,7 +1216,12 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
         .unwrap()["entry"]
         .as_str()
         .unwrap();
-    let mut text = fs::read_to_string(root.join(entry)).unwrap();
+    let destination = if target == BUILD_DRIVER {
+        DRIVER_TEST
+    } else {
+        entry
+    };
+    let mut text = fs::read_to_string(root.join(destination)).unwrap();
     text.push_str("\n#[allow(dead_code)] mod __r1 {\n");
     text.push_str(&format!(
         "const COUNT: usize = {};\n",
@@ -853,17 +1230,68 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
     text.push_str(include_str!("trace/probes.rs"));
     text.push_str("\n}\n");
     assert!(originals.iter().any(|(path, _)| path == entry));
-    fs::write(root.join(entry), text).unwrap();
+    fs::write(root.join(destination), text).unwrap();
     originals
 }
 
 // The serialization experiment's optional counters require a separate
 // patched engine. Exercise its ordinary consumer against this checkout.
-fn features(manifest: &str) -> Option<&'static str> {
-    (manifest != "tools/serialization-scale/Cargo.toml").then_some("--all-features")
+fn features(manifest: &str, args: &[&str]) -> Option<&'static str> {
+    // Native drills and the base envelope check their feature-free engine
+    // before doing any I/O. Only the compound driver needs fault injection.
+    (manifest != "tools/serialization-scale/Cargo.toml"
+        && !args.contains(&"weekend-resource-envelope")
+        && !args.contains(&"native_faults")
+        && !args.contains(&"native_quota"))
+    .then_some("--all-features")
+}
+
+#[test]
+fn envelope_launch_uses_the_unmodified_feature_guard() {
+    let manifest = "tools/resource-envelope/Cargo.toml";
+    assert_eq!(
+        features(manifest, &["--bin", "weekend-resource-envelope"]),
+        None
+    );
+    assert_eq!(
+        features(manifest, &["--bin", "weekend-compound-resource"]),
+        Some("--all-features")
+    );
 }
 
 const TARGETS: &[(&str, &str, &[&str])] = &[
+    (
+        BUILD_DRIVER,
+        "tools/resource-envelope/Cargo.toml",
+        &["--test", "archived_engine"],
+    ),
+    #[cfg(unix)]
+    (
+        "weekend-db::native_quota",
+        "Cargo.toml",
+        &["-p", "weekend-db", "--example", "native_quota"],
+    ),
+    #[cfg(unix)]
+    (
+        "weekend-db::native_faults",
+        "Cargo.toml",
+        &["-p", "weekend-db", "--example", "native_faults"],
+    ),
+    (
+        "weekend-atomic-model::weekend-atomic-model",
+        "tools/atomic-model/Cargo.toml",
+        &["--bin", "weekend-atomic-model"],
+    ),
+    (
+        "weekend-atomic-model::budget",
+        "tools/atomic-model/Cargo.toml",
+        &["--bin", "budget"],
+    ),
+    (
+        "weekend-probe::weekend_probe",
+        "probe/rust/Cargo.toml",
+        &["--lib"],
+    ),
     (
         "typed-renamed-consumer::typed-renamed-consumer",
         "crates/weekend-db-typed/tests/renamed/Cargo.toml",
@@ -900,6 +1328,16 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
         &["--bin", "private-rust-consumer"],
     ),
     (
+        "monthly-workload::monthly-workload",
+        "tools/monthly-workload/Cargo.toml",
+        &["--bin", "monthly-workload"],
+    ),
+    (
+        "weekend-serialization-scale::cache-forks",
+        "tools/serialization-scale/Cargo.toml",
+        &["--example", "cache-forks"],
+    ),
+    (
         "weekend-native-soak::weekend-native-soak",
         "tools/soak/Cargo.toml",
         &["--bin", "weekend-native-soak"],
@@ -910,6 +1348,11 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
         &["--bin", "weekend-serialization-scale"],
     ),
     // Run named fixtures in addition to the original CLI examples below.
+    (
+        "weekend-db::storage_lifecycle",
+        "Cargo.toml",
+        &["-p", "weekend-db", "--example", "storage_lifecycle"],
+    ),
     (
         "weekend-db::typed",
         "Cargo.toml",
@@ -960,6 +1403,39 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
 #[test]
 #[ignore = "builds separate instrumented test binaries"]
 fn observe_tooling() {
+    observe(None, &[]);
+}
+
+fn observation_directory(target: Option<&str>) -> &'static str {
+    match target {
+        None => "observed",
+        Some(name) => {
+            assert!(TARGETS.iter().any(|t| t.0 == name), "unknown target {name}");
+            "observed-preview"
+        }
+    }
+}
+
+#[test]
+fn preview_observations_are_separate_and_require_exact_targets() {
+    assert_eq!(observation_directory(None), "observed");
+    assert_eq!(observation_directory(Some(FUZZ)), "observed-preview");
+    for bad in ["", "xtask", "../observed", "all"] {
+        assert!(std::panic::catch_unwind(|| observation_directory(Some(bad))).is_err());
+    }
+}
+
+// A development run can consume one fresh target directly in memory. It
+// never writes a report or invalidates the full campaign's observations.
+fn observe(only: Option<&str>, inputs: &[&str]) -> Value {
+    observe_with(only, inputs, None)
+}
+
+type SelectTests<'a> = &'a mut dyn FnMut(&str) -> Vec<String>;
+
+fn observe_with(only: Option<&str>, inputs: &[&str], mut select: Option<SelectTests<'_>>) -> Value {
+    assert!(only.is_some() || (inputs.is_empty() && select.is_none()));
+    assert!(inputs.is_empty() || select.is_none());
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -968,7 +1444,8 @@ fn observe_tooling() {
     let inventory: Value =
         serde_json::from_slice(&fs::read(base.join("inventory.json")).unwrap()).unwrap();
     let scratch = root
-        .join("target/r1/observed")
+        .join("target/r1")
+        .join(observation_directory(only))
         .join(if cfg!(debug_assertions) {
             "debug"
         } else {
@@ -979,10 +1456,10 @@ fn observe_tooling() {
     fs::create_dir(&copy)
         .expect("use a fresh checkout directory, preserve any interrupted trace before retrying");
     let previous = scratch.join("observations.json");
-    if previous.try_exists().unwrap() {
-        fs::remove_file(previous).unwrap();
+    if only.is_none() && previous.try_exists().unwrap() {
+        fs::remove_file(&previous).unwrap();
     }
-    copy_sources(&root, &copy);
+    copy_replay_sources(&root, &copy);
     let events = copy.join("events");
     assert!(!events.exists());
     for (file, expected) in inventory["files"].as_object().unwrap() {
@@ -990,13 +1467,13 @@ fn observe_tooling() {
         assert_eq!(format!("{:x}", Sha256::digest(bytes)), *expected, "{file}");
     }
     let mut suites = BTreeMap::new();
-    let command = |manifest: &str, action: &str| {
+    let command = |manifest: &str, action: &str, args: &[&str]| {
         let mut cmd = Command::new("cargo");
         cmd.current_dir(&copy)
             .env("R1_EVENTS", &events)
             .env("CARGO_TARGET_DIR", scratch.join("build"))
             .arg(action)
-            .args(features(manifest))
+            .args(features(manifest, args))
             .args(["--offline", "--locked", "--manifest-path", manifest]);
         if !cfg!(debug_assertions) {
             cmd.arg("--release");
@@ -1005,9 +1482,69 @@ fn observe_tooling() {
     };
 
     for &(target, manifest, args) in TARGETS {
+        if only.is_some_and(|name| name != target) {
+            continue;
+        }
         let originals = instrument(&copy, &inventory, target);
-        let mut cmd = command(manifest, "test");
+        let selected;
+        let refs;
+        let inputs = if let Some(choose) = select.take() {
+            let list = command(manifest, "test", args)
+                .args(args)
+                .args(["--", "--list"])
+                .stderr(std::process::Stdio::inherit())
+                .output()
+                .unwrap();
+            assert!(list.status.success(), "could not list {target}");
+            selected = choose(&String::from_utf8(list.stdout).unwrap());
+            refs = selected.iter().map(String::as_str).collect::<Vec<_>>();
+            refs.as_slice()
+        } else {
+            inputs
+        };
+        // Image construction tests need a fresh OnceLock each, independent of which
+        // history or recovery test the parallel harness schedules first.
+        let mut cmd = command(manifest, "test", args);
         cmd.args(args).args(["--", "--test-threads=3"]);
+        let isolated: &[&str] = match target {
+            _ if !inputs.is_empty() => inputs,
+            FUZZ => &[
+                "namespace::replay_namespace",
+                "tests_local::packed_images_distinguish_capacity_and_history",
+            ],
+            // A concurrent fork can temporarily inherit this fixture's
+            // writer until exec, preventing the final read from seeing EOF.
+            "xtask::xtask" => {
+                &["supervise::unix::tests_local::drain_tracks_partial_buffers_cap_and_eof"]
+            }
+            _ => &[],
+        };
+        for &witness in isolated {
+            let run = command(manifest, "test", args)
+                .args(args)
+                .args(["--", "--exact", witness])
+                .stderr(std::process::Stdio::inherit())
+                .output()
+                .unwrap();
+            let text = String::from_utf8(run.stdout).unwrap();
+            assert!(
+                run.status.success()
+                    && text.contains(&format!("test {witness} ... ok"))
+                    && text.contains("test result: ok. 1 passed; 0 failed;"),
+                "{text}"
+            );
+            cmd.args(["--skip", witness]);
+        }
+        if !inputs.is_empty() {
+            // An exact input preview is a subset even if its caller
+            // accidentally lists all tests. Never run or report it as a suite.
+            println!("{target} {} exact preview inputs passed", inputs.len());
+            suites.insert(target.to_owned(), inputs.len());
+            for (path, src) in originals {
+                fs::write(copy.join(path), src).unwrap();
+            }
+            continue;
+        }
         // This one reads the actual source and checks the exact mutation
         // selectors. It must run in the unmodified workspace suite.
         if target == "xtask::xtask" {
@@ -1027,16 +1564,17 @@ fn observe_tooling() {
             passed > 0 && stdout.contains(&format!("test result: ok. {passed} passed; 0 failed;")),
             "{target}: {stdout}"
         );
+        let passed = passed + isolated.len();
         println!("{target} {passed} passed");
         suites.insert(target.to_owned(), passed);
         for (path, src) in originals {
             fs::write(copy.join(path), src).unwrap();
         }
     }
-    for &(name, marker) in EXAMPLES {
+    for &(name, marker) in EXAMPLES.iter().filter(|_| only.is_none()) {
         let target = format!("weekend-db::{name}");
         let originals = instrument(&copy, &inventory, &target);
-        let runs = example(&copy, name, marker, || command("Cargo.toml", "run"));
+        let runs = example(&copy, name, marker, || command("Cargo.toml", "run", &[]));
         println!("{target} {runs} passed");
         *suites.entry(target).or_default() += runs;
         for (path, src) in originals {
@@ -1078,10 +1616,14 @@ fn observe_tooling() {
         "suites":suites,
         "rows":rows,"witnesses":witnesses,
     });
-    let output = scratch.join("observations.json");
-    fs::write(copy.join("complete"), serde_json::to_vec(&report).unwrap()).unwrap();
-    fs::rename(copy.join("complete"), output).unwrap();
+    if only.is_none() {
+        fs::write(copy.join("complete"), serde_json::to_vec(&report).unwrap()).unwrap();
+        fs::rename(copy.join("complete"), previous).unwrap();
+    } else {
+        assert_eq!(suites.len(), 1);
+    }
     fs::remove_dir_all(copy).unwrap();
+    report
 }
 
 #[path = "trace/check.rs"]
@@ -1116,6 +1658,15 @@ fn probes_wrap_nested_expressions_without_reordering_or_repeating_them() {
 
 #[path = "trace/operations.rs"]
 mod operations;
+fn copy_replay_sources(root: &Path, copy: &Path) {
+    copy_sources(root, copy);
+    // Cargo can continue searching past the copied workspace's exclusion
+    // and find the outer checkout. Keep the standalone probe standalone.
+    let manifest = copy.join("probe/rust/Cargo.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    assert!(!text.contains("[workspace]"));
+    fs::write(manifest, format!("{text}\n[workspace]\n")).unwrap();
+}
 fn copy_sources(root: &Path, copy: &Path) {
     let files = Command::new("git")
         .current_dir(root)
@@ -1170,7 +1721,13 @@ mod obligations;
 
 #[test]
 fn while_binding_observes_one_pull_and_never_infers_exit_from_break() {
-    for (pat, expected) in [("Some(parent)", 2), ("Some(1)", 0), ("Some(parent @ 1)", 0)] {
+    for (pat, expected) in [
+        ("Some(parent)", 2),
+        ("Some(v)", 2),
+        ("Some(key)", 2),
+        ("Some(1)", 0),
+        ("Some(parent @ 1)", 0),
+    ] {
         let src = format!("fn f(){{ while let {pat} = stack.pop() {{ break; }} }}");
         let mut e = Edits::default();
         for (i, (kind, token)) in [("while", "while"), ("pattern_test", "let")]
@@ -1185,6 +1742,34 @@ fn while_binding_observes_one_pull_and_never_infers_exit_from_break() {
         assert_eq!(out.matches("stack.pop()").count(), 1);
         assert_eq!(out.matches("__r1::residual").count(), expected);
         assert!(out.ends_with("{ break; } }"));
+    }
+}
+
+#[test]
+fn guarded_binding_preserves_short_circuits_and_waits_for_branch_entry() {
+    for otherwise in ["", " else { miss() }"] {
+        let src = format!(
+            "fn f(){{ if let Some(i) = first()? && (valid(i)? || fallback(i)) {{ use_it(i) }}{otherwise} }}"
+        );
+        let at = |part: &str| src.find(part).unwrap();
+        let mut e = Edits::default();
+        e.sites.insert(("if".into(), at("if")), 1);
+        e.sites.insert(("pattern_test".into(), at("let Some")), 2);
+        e.binary.insert((at("let Some"), at(" { use_it")), 3);
+        e.visit_file(&syn::parse_file(&src).unwrap());
+        let out = e.emit(&src);
+        syn::parse_file(&out).unwrap();
+        for call in ["first()?", "valid(i)?", "fallback(i)", "use_it(i)"] {
+            assert_eq!(out.matches(call).count(), 1);
+        }
+        let prefix = &out[..out.find("fallback(i)").unwrap()];
+        assert!(!prefix.contains("__r1::hit") && !prefix.contains("__r1::verdict"));
+        assert!(out.contains(
+            "atom(&__r1_guard_1,1,valid(i)?) || crate::__r1::atom(&__r1_guard_1,2,fallback(i))"
+        ));
+        for marker in ["verdict(1,", "hit(2,", "verdict(3,"] {
+            assert_eq!(out.matches(marker).count(), 2, "{out}");
+        }
     }
 }
 
@@ -1213,5 +1798,164 @@ fn let_chains_preserve_binding_scope_and_only_count_completed_branches() {
         "pattern(3,2,",
     ] {
         assert_eq!(out.matches(marker).count(), 2, "{out}");
+    }
+}
+
+// Replace only macro paths. Preserve all operand offsets, formatting
+// arguments, strings and comments, and exclude appended test modules.
+fn count_checks(source: &str) -> String {
+    struct Paths(Vec<(Range<usize>, &'static str)>);
+    impl<'a> Visit<'a> for Paths {
+        fn visit_macro(&mut self, m: &'a syn::Macro) {
+            let name = if m.path.is_ident("assert_eq") {
+                "v::eq    "
+            } else if m.path.is_ident("assert") {
+                "v::ok "
+            } else {
+                return;
+            };
+            self.0.push((m.path.span().byte_range(), name));
+        }
+        fn visit_item_mod(&mut self, _: &'a syn::ItemMod) {}
+    }
+    let mut paths = Paths(vec![]);
+    paths.visit_file(&syn::parse_file(source).unwrap());
+    assert!(!paths.0.is_empty());
+    let mut output = source.to_owned();
+    for (at, name) in paths.0 {
+        assert_eq!(at.len(), name.len());
+        output.replace_range(at, name);
+    }
+    output.push('\n');
+    output.push_str(include_str!("trace/checked.rs"));
+    output
+}
+
+#[test]
+fn comparison_counts_keep_source_offsets_and_leave_nested_modules_alone() {
+    let src =
+        r#"fn f(){assert!(a());assert_eq!(b(),1); if ok(){}} mod other{fn g(){assert!(true)}} "#;
+    let copy = count_checks(src);
+    assert_eq!(copy.find("if ok"), src.find("if ok"));
+    assert_eq!(copy.matches("a()").count(), 1);
+    assert_eq!(copy.matches("b()").count(), 1);
+    assert!(copy.contains("fn g(){assert!(true)}"));
+    syn::parse_file(&copy).unwrap();
+}
+
+#[test]
+fn model_recorders_preserve_offsets_and_require_exact_call_sites() {
+    for (file, src, calls) in [
+        (
+            "fuzz/src/history.rs",
+            include_str!("../../../fuzz/src/history.rs"),
+            &["target.arm(step, fault)", ".crash(if power"][..],
+        ),
+        (
+            "fuzz/src/operations.rs",
+            include_str!("../../../fuzz/src/operations.rs"),
+            &["destination.arm(", ".crash(if power"][..],
+        ),
+        (
+            "fuzz/src/registers.rs",
+            include_str!("../../../fuzz/src/registers.rs"),
+            &["reopen(&mut databases"][..],
+        ),
+        (
+            "fuzz/src/peer.rs",
+            include_str!("../../../fuzz/src/peer.rs"),
+            &["protocol::command("][..],
+        ),
+        (
+            "fuzz/src/coordinator.rs",
+            include_str!("../../../fuzz/src/coordinator.rs"),
+            &[
+                "protocol::handle(&mut db, command)",
+                "sequenced::handle(&mut db, &command)",
+                "sequenced::admit(&db)",
+            ][..],
+        ),
+        (
+            "fuzz/src/derive.rs",
+            include_str!("../../../fuzz/src/derive.rs"),
+            &["syn::parse2::<syn::File>(output)"][..],
+        ),
+    ] {
+        let copy = offline_inputs(file, src);
+        syn::parse_file(&copy).unwrap();
+        assert_eq!(src.len(), copy.len());
+        assert!(src.match_indices('?').eq(copy.match_indices('?')));
+        for call in calls {
+            assert!(!copy.contains(call));
+            let stale = src.replacen(call, "changed", 1);
+            assert!(std::panic::catch_unwind(|| offline_inputs(file, &stale)).is_err());
+        }
+    }
+}
+
+#[test]
+fn lifecycle_test_dispatch_preserves_the_verifier_and_native_call_sites() {
+    let file = "examples/storage_lifecycle.rs";
+    let src = include_str!("../../../examples/storage_lifecycle.rs");
+    let copy = offline_inputs(file, src);
+    let before = src.find("let directory =").unwrap();
+    let after = src.find("fs::create_dir").unwrap();
+    assert_eq!(src[..before], copy[..before]);
+    assert_eq!(src[after..], copy[after..]);
+    assert!(copy.contains("#[cfg(test)] return tests_local::run(verify);"));
+    let stale = src.replacen("provide a new output directory", "stale", 1);
+    assert!(std::panic::catch_unwind(|| offline_inputs(file, &stale)).is_err());
+}
+
+#[test]
+fn direct_imports_leave_the_linked_source_intact_in_either_order() {
+    let root = std::env::temp_dir().join(format!("weekend-direct-import-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    struct Scratch(std::path::PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let _scratch = Scratch(root.clone());
+    let names = PRIVATE_IMPORTS
+        .iter()
+        .map(|(_, p)| p.rsplit('/').next().unwrap())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(names.len(), PRIVATE_IMPORTS.len());
+    for before in [true, false] {
+        let copy = root.join(before.to_string());
+        fs::create_dir_all(copy.join("fuzz/src")).unwrap();
+        for &(_, module) in PRIVATE_IMPORTS {
+            fs::create_dir_all(copy.join(module).parent().unwrap()).unwrap();
+            fs::write(copy.join(module), "original").unwrap();
+        }
+        for &(parent, module) in PRIVATE_IMPORTS {
+            let import = fs::read_to_string(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../..")
+                    .join(parent),
+            )
+            .unwrap();
+            if before {
+                stage(&copy, FUZZ, module, "probe".into());
+            }
+            stage(&copy, FUZZ, parent, import);
+            if !before {
+                stage(&copy, FUZZ, module, "probe".into());
+            }
+            let name = module.rsplit('/').next().unwrap();
+            let private = format!("__r1_{name}");
+            assert!(
+                fs::read_to_string(copy.join(parent))
+                    .unwrap()
+                    .contains(&private)
+            );
+            assert_eq!(
+                fs::read_to_string(copy.join("fuzz/src").join(private)).unwrap(),
+                "probe"
+            );
+            assert_eq!(fs::read_to_string(copy.join(module)).unwrap(), "original");
+        }
     }
 }

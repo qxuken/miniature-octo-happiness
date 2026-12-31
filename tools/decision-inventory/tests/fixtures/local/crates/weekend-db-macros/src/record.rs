@@ -24,3 +24,18 @@ mod tests_local {
         assert!(expand(syn::parse_str(source).unwrap()).is_ok());
     }
 }
+
+#[test]
+fn record_shape_errors_precede_wire_order_checks() {
+    for (item, message) in [
+        ("enum Input { A }", "Record supports structs only"),
+        ("struct Input(u64);", "Record requires named fields"),
+    ] {
+        let source = format!(r#"#[record(key=b"id",format=b"12345678",fields(a))] {item}"#);
+        let result = expand(syn::parse_str(&source).unwrap());
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some(message)
+        );
+    }
+}

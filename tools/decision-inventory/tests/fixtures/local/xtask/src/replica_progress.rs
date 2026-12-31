@@ -278,6 +278,121 @@ mod tests_local {
     }
 }
 
+// Interleave a single filesystem change with the real file reads in the
+// same thread. Opening, hashing, both stat calls and reopening stay intact.
+#[cfg(all(test, unix))]
+use changing_file::{Poll, post_read};
+#[cfg(all(test, unix))]
+mod changing_file {
+    use super::*;
+    use std::cell::RefCell;
+    #[derive(Clone, Copy)]
+    enum Change {
+        Grow,
+        EarlyEof,
+        AfterEof,
+        Replace,
+    }
+    thread_local! {
+        static STEP:RefCell<Option<(PathBuf,Change,usize)>>=const{RefCell::new(None)};
+    }
+    fn fixed_time() -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000)
+    }
+    pub(super) fn post_read(file: &File) -> Result<FileSignature> {
+        let captured = file_signature(file)?;
+        // Restore the bytes and timestamp *after* the second stat. With no
+        // permanent change, only the in-flight handle check can reject this row.
+        STEP.with_borrow(|slot| -> io::Result<()> {
+            if let Some((path, Change::AfterEof, _)) = slot {
+                let handle = OpenOptions::new().write(true).open(path)?;
+                handle.set_len(3)?;
+                handle.set_modified(fixed_time())?;
+            }
+            Ok(())
+        })?;
+        Ok(captured)
+    }
+    pub(super) trait Poll {
+        fn poll(&mut self, dst: &mut [u8]) -> io::Result<usize>;
+    }
+    impl Poll for File {
+        fn poll(&mut self, dst: &mut [u8]) -> io::Result<usize> {
+            STEP.with_borrow_mut(|slot| {
+                let Some((path, change, calls)) = slot else {
+                    return self.read(dst);
+                };
+                *calls += 1;
+                if *calls == 1 {
+                    match change {
+                        Change::Grow => OpenOptions::new()
+                            .append(true)
+                            .open(&*path)?
+                            .write_all(b"d")?,
+                        Change::EarlyEof => return Ok(0),
+                        _ => {}
+                    }
+                }
+                let count = self.read(dst)?;
+                if count == 0 {
+                    match change {
+                        Change::AfterEof => OpenOptions::new()
+                            .append(true)
+                            .open(&*path)?
+                            .write_all(b"d")?,
+                        Change::Replace => {
+                            fs::rename(&*path, path.with_extension("old"))?;
+                            fs::write(&*path, b"abc")?;
+                        }
+                        _ => {}
+                    }
+                }
+                Ok(count)
+            })
+        }
+    }
+    mod tests_local {
+        use super::*;
+        #[test]
+        fn digest_rejects_growth_early_eof_changed_handle_and_replaced_path() {
+            let root = Scratch::new(&std::env::temp_dir(), "changing-file").unwrap();
+            let path = root.path().join("payload");
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let invalid = Rejection::CaptureInvalid;
+            for (change, calls, bytes) in [
+                (Change::Grow, 1, "abcd"),
+                (Change::EarlyEof, 1, "abc"),
+                (Change::AfterEof, 2, "abc"),
+                (Change::Replace, 2, "abc"),
+            ] {
+                fs::write(&path, "abc").unwrap();
+                OpenOptions::new()
+                    .write(true)
+                    .open(&path)
+                    .unwrap()
+                    .set_modified(fixed_time())
+                    .unwrap();
+                let before = file_signature(&File::open(&path).unwrap()).unwrap();
+                STEP.set(Some((path.clone(), change, 0)));
+                let result = digest_file(&path, 4, deadline, invalid);
+                let (_, _, observed) = STEP.take().unwrap();
+                assert_eq!(result, Err(invalid));
+                assert_eq!(observed, calls);
+                assert_eq!(fs::read_to_string(&path).unwrap(), bytes);
+                let reopened = file_signature(&File::open(&path).unwrap()).unwrap();
+                assert_eq!(
+                    before == reopened,
+                    matches!(change, Change::EarlyEof | Change::AfterEof)
+                );
+            }
+            assert_eq!(fs::read(path.with_extension("old")).unwrap(), b"abc");
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+use transcript::pause;
+
 #[cfg(all(test, unix))]
 mod transcript {
     use super::*;
@@ -289,6 +404,16 @@ mod transcript {
     type Reply = (Report, String);
     thread_local! {
         static REPLIES: RefCell<Option<VecDeque<Reply>>> = const { RefCell::new(None) };
+    }
+
+    thread_local! {
+        static WAITS:RefCell<Option<Vec<Duration>>> = const { RefCell::new(None) };
+    }
+    pub(super) fn pause(interval: Duration) {
+        WAITS.with_borrow_mut(|waits| match waits {
+            Some(waits) => waits.push(interval),
+            None => std::thread::sleep(interval),
+        })
     }
 
     pub(super) fn go(request: &Request) -> Result<Report> {
@@ -605,6 +730,35 @@ mod transcript {
         }
 
         #[test]
+        fn monitor_waits_only_between_polls_and_writes_both_receipts() -> Result<()> {
+            let tmp = Scratch::new(&std::env::temp_dir(), "monitor-interval")?;
+            let mut opts = options(tmp.path());
+            opts.interval_ms = Some(155);
+            opts.samples = Some(2);
+            let replies=(0..2).flat_map(|_| [
+                (clean(), description(8,ID)),
+                (clean(), format!("local verified_revision=8\nfollower durable_revision=6 stream={STREAM} digest={DIGEST}")),
+                (clean(), description(8,ID)),
+            ]);
+            let mut output = Vec::new();
+            WAITS.set(Some(Vec::new()));
+            let result = scripted(replies, || monitor::run(&opts, 2, &mut output));
+            assert!(result.is_ok());
+            assert_eq!(WAITS.take(), Some(vec![Duration::from_millis(155)]));
+            let rows = std::str::from_utf8(&output)?
+                .lines()
+                .map(|line| crate::delivery::json(line.as_bytes()))
+                .collect::<Result<Vec<_>>>()?;
+            assert_eq!(rows.len(), 2);
+            for (row, n) in rows.iter().zip([1, 2]) {
+                assert_eq!(row["sample"], n);
+                assert_eq!(row["accepted"], true);
+                assert_eq!(row["revision_gap"], 2);
+            }
+            Ok(())
+        }
+
+        #[test]
         fn sampled_and_single_poll_errors_have_distinct_reports() {
             let temp = Scratch::new(&std::env::temp_dir(), "offline-observer").unwrap();
             let mut opts = options(temp.path());
@@ -703,4 +857,65 @@ mod inert {
             }
         }
     }
+
+    #[test]
+    fn oldest_wait_survives_intervening_commits_until_the_follower_catches_up() -> Result<()> {
+        use serde_json::{Value, json};
+        use std::time::Duration;
+        let mut monitor = monitor::Monitor::default();
+        let mut observe = |number: u8, ms: u64, local: u64, follower: u64| -> Result<Value> {
+            let mut record = Record::new(&"11".repeat(16), Action::Poll)?;
+            record.cli_sha256 = Some("aa".repeat(32));
+            record.enrollment.file_identity = Some("22".repeat(16));
+            record.local = Local {
+                state: State::Verified,
+                revision: Some(local),
+            };
+            record.follower =
+                Progress::observed(State::Durable, follower, format!("{follower:064x}"));
+            record.relation = Relation::NoCapture;
+            assert!(record.valid());
+            Ok(monitor.sample(number, Duration::from_millis(ms), Duration::ZERO, record))
+        };
+        let first = observe(1, 5, 7, 4)?;
+        assert_eq!(
+            first["waiting_for"],
+            json!({"revision":7,"observed_for_ms":0})
+        );
+        let pending = observe(2, 12, 9, 6)?;
+        assert_eq!(
+            pending["waiting_for"],
+            json!({"revision":7,"observed_for_ms":7})
+        );
+        assert_eq!(pending["caught_up"], Value::Null);
+        let partial = observe(3, 20, 9, 7)?;
+        assert_eq!(
+            partial["caught_up"],
+            json!({"revision":7,"observed_after_ms":15})
+        );
+        assert_eq!(
+            partial["waiting_for"],
+            json!({"revision":9,"observed_for_ms":0})
+        );
+        let done = observe(4, 25, 9, 9)?;
+        assert_eq!(
+            done["caught_up"],
+            json!({"revision":9,"observed_after_ms":5})
+        );
+        assert_eq!(done["waiting_for"], Value::Null);
+        assert_eq!(done["revision_gap"], 0);
+        Ok(())
+    }
+}
+
+// A failed poll before the CLI identity is known can report the failure.
+// It cannot claim a valid observation or fabricate a capture relationship.
+#[test]
+fn early_poll_failure_requires_an_error_and_an_unknown_relation() {
+    let mut record = Record::new(&"12".repeat(16), Action::Poll).unwrap();
+    assert!(!record.valid());
+    record.error = Some(Rejection::CliFailure);
+    assert!(record.valid());
+    record.relation = Relation::ExactCapture;
+    assert!(!record.valid());
 }

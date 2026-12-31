@@ -1,5 +1,5 @@
 #[cfg(unix)]
-use offline::{Owner, alias, call, feed, runner, write_proof};
+use offline::{TOKEN_QUERY, alias, call, feed, runner, write_proof};
 #[cfg(unix)]
 mod offline {
     use super::*;
@@ -7,9 +7,19 @@ mod offline {
     use std::cell::Cell;
     thread_local! {
         static MODE:Cell<&'static str>=const{Cell::new("quota")};
+        static OFFERS:std::cell::RefCell<Vec<usize>> = const{std::cell::RefCell::new(Vec::new())};
     }
     pub(super) fn mode(phase: &'static str) {
         MODE.set(phase);
+        identity::script(match phase {
+            "token" => identity::Reply::OpenDenied,
+            "user" => identity::Reply::QueryDenied,
+            _ => identity::Reply::Length(68),
+        });
+        OFFERS.take();
+    }
+    pub(super) fn offers() -> Vec<usize> {
+        OFFERS.take()
     }
     pub(super) fn runner(run: &Run) -> Result<PathBuf> {
         Ok(run.root.join("driver"))
@@ -22,27 +32,41 @@ mod offline {
                 "Z:\\"
             })
     }
-    pub(super) struct Owner {
-        pub account: String,
-    }
+    pub(super) const TOKEN_QUERY: u32 = 8;
     impl Owner {
         pub(super) fn local_service() -> Result<Self> {
+            Self::resolve([4; 17])
+        }
+        pub(super) fn resolve(sid: [u32; 17]) -> Result<Self> {
             Ok(Self {
+                sid,
                 account: "fixture".into(),
             })
         }
-        pub(super) fn verify(&self, file: &Path) -> Result<()> {
-            ensure!(
-                file.is_file() && file.with_extension("owner").is_file(),
-                "owner receipt missing"
-            );
-            Ok(())
+    }
+    pub(super) struct Receipt(Option<[u32; 17]>);
+    impl Receipt {
+        pub(super) fn is_null(&self) -> bool {
+            self.0.is_none()
         }
+        pub(super) fn compare(&self, expected: &[u32; 17]) -> i32 {
+            i32::from(self.0 == Some(*expected))
+        }
+    }
+    pub(super) fn query(file: &Path) -> (u32, Receipt) {
+        let missing = !file.is_file() || !file.with_extension("owner").is_file();
+        let sid = match MODE.get() {
+            "null-owner" => None,
+            "wrong-owner" => Some([3; 17]),
+            _ => Some([4; 17]),
+        };
+        (if missing { 2 } else { 0 }, Receipt(sid))
     }
     // Bound the entire stream at one synthetic block. Return a native error
     // without depending on the space available on the runner.
     pub(super) fn feed(file: &mut fs::File, count: usize) -> io::Result<usize> {
         let mode = MODE.get();
+        OFFERS.with_borrow_mut(|steps| steps.push(count));
         if mode == "zero" {
             return Ok(0);
         }
@@ -131,6 +155,10 @@ mod offline {
                     argv[0] == output.join("fixture.exe") && argv[1] == stage && argv[2] == db,
                     "stage argument mismatch"
                 );
+                ensure!(
+                    argv.len() == if stage == "inspect" { 4 } else { 3 },
+                    "stage argument count"
+                );
                 if stage == "inspect" {
                     ensure!(argv[3] == rev.to_string().as_str(), "bad revision");
                 }
@@ -142,6 +170,9 @@ mod offline {
                 }
                 if phase == "tamper" {
                     fs::write(&argv[0], "changed")?;
+                }
+                if phase == "alias" && label == "reopen-after-retry" {
+                    std::os::unix::fs::symlink("fixture.exe", output.join("extra"))?;
                 }
                 let key = |name: &str| env[std::ffi::OsStr::new(name)].to_str().unwrap();
                 let code = key("WEEKEND_PRIVATE_QUOTA_ERRNO").parse()?;
@@ -196,9 +227,48 @@ mod tests_artifacts {
         Ok(row.clone())
     }
     #[test]
+    fn offline_ballast_counts_only_successful_bytes_and_rejects_zero_progress() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "quota-ballast")?;
+        let file = tmp.path().join("ballast");
+        fs::write(&file, [])?;
+        offline::mode("quota");
+        let result = exhaust(&file, MIB);
+        assert!(matches!(result, Ok((1295, 4096))), "{result:?}");
+        assert_eq!(offline::offers(), [65536, 65536, CLUSTER]);
+        assert_eq!(fs::read(&file)?, vec![0x5a; CLUSTER]);
+        offline::mode("zero");
+        assert_eq!(
+            exhaust(&file, MIB).err().map(|e| e.to_string()).as_deref(),
+            Some("unexpected native ballast result Ok(0)")
+        );
+        assert_eq!(offline::offers(), [65536]);
+        assert_eq!(fs::read(&file)?, vec![0x5a; CLUSTER]);
+        Ok(())
+    }
+
+    #[test]
+    fn offline_query_propagates_missing_tokens_and_users() {
+        offline::mode("quota");
+        assert!(Owner::current_user().is_ok_and(|u| u.sid == [3; 17]));
+        for (phase, reason) in [("token", "token unavailable"), ("user", "user unavailable")] {
+            offline::mode(phase);
+            assert_eq!(
+                Owner::current_user()
+                    .err()
+                    .map(|e| e.to_string())
+                    .as_deref(),
+                Some(reason)
+            );
+        }
+    }
+
+    #[test]
     fn offline_quota_reopens_then_raises_bound_before_retry() -> Result<()> {
         for (phase, code) in [("quota", 1295), ("disk", 112)] {
             let row = trial(phase)?;
+            // Fill one cluster, refuse both write sizes, then refuse both
+            // again without any progress after reopening at the limit.
+            assert_eq!(offline::offers(), [65536, 65536, 4096, 65536, 4096]);
             assert_eq!(
                 row["commands"],
                 json!([
@@ -233,7 +303,9 @@ mod tests_artifacts {
     fn offline_quota_rejects_invalid_identity_and_observations() -> Result<()> {
         for (phase, why) in [
             ("wrong-drive", "drive letter"),
-            ("unowned", "owner receipt"),
+            ("unowned", "query quota file ownership"),
+            ("null-owner", "quota file owner differs"),
+            ("wrong-owner", "quota file owner differs"),
             ("pid", "process ID"),
             ("time", "creation time"),
             ("reuse", "distinct processes"),
@@ -254,6 +326,7 @@ mod tests_artifacts {
             ("loss", "ballast changed"),
             ("stale", "retry image"),
             ("tamper", "fixture changed"),
+            ("alias", "package symlink/reparse input"),
             ("zero", "ballast result"),
             ("denied", "ballast result"),
         ] {

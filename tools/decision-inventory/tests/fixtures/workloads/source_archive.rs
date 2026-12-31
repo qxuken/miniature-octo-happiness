@@ -6,6 +6,31 @@ pub(crate) mod tests_workloads {
         path::Path,
         process::{Command, Stdio},
     };
+    #[test]
+    fn extraction_labels_distinguish_the_engine_from_named_sources() -> anyhow::Result<()> {
+        use crate::support::Scratch;
+        let tmp = Scratch::new(&std::env::temp_dir(), "archive-labels")?;
+        let (mut context, head) = frozen(tmp.path());
+        for (label, extract, relative) in [
+            (None, "extract-source", "source"),
+            (Some("baseline"), "baseline-extract", "source/baseline"),
+        ] {
+            let output = tmp.path().join(extract);
+            std::fs::create_dir(&output)?;
+            let mut calls = Vec::new();
+            let result = super::revision(&output, "HEAD", label, |argv, stage, _| {
+                calls.push(stage.to_owned());
+                context.capture(&argv)
+            });
+            assert!(result.is_ok());
+            let (revision, tree, _) = result?;
+            assert_eq!(revision, head);
+            assert_eq!(tree, output.join(relative));
+            assert!(tree.join("Cargo.lock").is_file());
+            assert_eq!(calls.last().map(String::as_str), Some(extract));
+        }
+        Ok(())
+    }
 
     // A complete private, dependency-free workspace. Import just these files
     // as Git objects so archives exercise the real source and lock checks.

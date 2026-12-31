@@ -25,6 +25,12 @@ struct Returned(usize, usize, usize, usize, usize);
 
 impl Frame {
     pub fn new(site: usize) -> Self {
+        Self::select(site, false)
+    }
+    pub fn worker(site: usize) -> Self {
+        Self::select(site, true)
+    }
+    fn select(site: usize, worker: bool) -> Self {
         static CHOICE: OnceLock<Option<(usize, usize)>> = OnceLock::new();
         let mut frame = Self::default();
         let Some((chosen, slot)) = *CHOICE.get_or_init(|| {
@@ -34,7 +40,30 @@ impl Frame {
         }) else {
             return frame;
         };
-        if site == chosen && ACTIVE.get() && !DONE.get() {
+        if site != chosen || DONE.get() {
+            return frame;
+        }
+        // Only the three scoped soak loops use this constructor. Each is
+        // entered after the barrier, and the caller propagates the original
+        // prefix payload over an explicit join. Keep ACTIVE caller-local.
+        if worker {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            static CLAIMED: AtomicBool = AtomicBool::new(false);
+            thread_local! { static OWNER: Cell<bool> = const { Cell::new(false) }; }
+            if ACTIVE.get()
+                || std::thread::current().name()
+                    != Some("tests_local::paired_workers_stop_after_complete_reads")
+            {
+                return frame;
+            }
+            if !OWNER.get() {
+                if CLAIMED.swap(true, Ordering::Relaxed) {
+                    return frame;
+                }
+                OWNER.set(true);
+            }
+        }
+        if worker || ACTIVE.get() {
             let n = NEXT.get();
             NEXT.set(n + 1);
             if slot == 0 || slot / 10 == n || (slot % 10 == 7 && n > slot / 10) {
@@ -45,10 +74,10 @@ impl Frame {
     }
     pub fn items<I: IntoIterator>(&self, source: I) -> impl Iterator<Item = I::Item> {
         let mut iter = source.into_iter();
-        // Mark selection before the body can return early. Only finish() can
-        // report exhaustion, so early exits cannot qualify.
+        // Only finish() can establish exhaustion. Ordered rejection trials
+        // report entry separately, before the real body can return early.
         if let Some((site, slot, _)) = self.selected
-            && (1..=5).contains(&(slot % 10))
+            && matches!(slot % 10, 1..=5 | 8)
         {
             eprintln!("WDB_REPLAY_APPLIED {site}/{slot}");
         }
@@ -57,6 +86,19 @@ impl Frame {
                 return iter.next();
             };
             let mode = slot % 10;
+            // Repeat first-item omission without the prefix limit. Reject
+            // this control if execution ever requests another item.
+            if mode == 8 {
+                if self.pulled.get() == 0 {
+                    iter.next()?;
+                    self.pulled.set(1);
+                } else {
+                    eprintln!("WDB_CONTINUED {site}/{slot}");
+                }
+                let item = iter.next()?;
+                self.pulled.set(self.pulled.get() + 1);
+                return Some(item);
+            }
             // The final trial runs the entire fixture. No prefix bound,
             // synthetic return or assertion in the probe can kill it.
             if mode == 6 || mode == 7 {
@@ -93,17 +135,39 @@ impl Frame {
         })
     }
     pub fn enter(&self) {
-        if self.selected.is_some() {
+        if let Some((site, slot, _)) = self.selected {
             if self.visited.get() == 0 {
                 self.first.set(self.pulled.get())
             }
             self.visited.set(self.visited.get() + 1);
+            if matches!(slot % 10, 4 | 8) {
+                eprintln!(
+                    "WDB_ENTRY {site}/{slot} {}/{}/{}",
+                    self.pulled.get(),
+                    self.visited.get(),
+                    self.first.get()
+                );
+            }
         }
+    }
+    pub fn finish_break(&self) {
+        if let Some((site, 0, 0)) = self.selected {
+            if !self.exhausted.get() && self.pulled.get() > 2 && !DONE.replace(true) {
+                assert_eq!(self.pulled.get(), self.visited.get());
+                eprintln!("WDB_REPLAY_APPLIED {site}/0");
+                eprintln!("WDB_BREAK {site}/0 {}", self.visited.get());
+            }
+            return;
+        }
+        self.finish();
     }
     pub fn finish(&self) {
         let Some((site, slot, n)) = self.selected else {
             return;
         };
+        if matches!(slot % 10, 4 | 8) && !self.exhausted.get() {
+            eprintln!("WDB_BREAK {site}/{slot}");
+        }
         if DONE.get() || !self.exhausted.get() {
             return;
         }

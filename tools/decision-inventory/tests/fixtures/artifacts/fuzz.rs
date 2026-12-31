@@ -1,5 +1,5 @@
 #[cfg(all(test, unix))]
-mod tests_artifacts {
+pub(crate) mod tests_artifacts {
     use super::*;
     use crate::coverage::tests_artifacts::{fixture, script};
     thread_local! { static SCRIPTED_LINUX: std::cell::Cell<bool> = const {std::cell::Cell::new(false)}; }
@@ -99,6 +99,39 @@ exit 7"#,
             linux_ext4_runtime: None,
         }
     }
+    // Both transcripts are bound to the same input tree. No native benchmark
+    // or diagnostic target is launched by the delivery or bundle fixtures.
+    pub(crate) fn receipts(root: &Path) -> Result<(Run, String)> {
+        let driver = transcript(root)?;
+        fs::write(root.join("Cargo.toml"), "[package]\nrust-version='1.100'\n")?;
+        fs::write(root.join("Cargo.lock"), "locked")?;
+        fs::write(root.join("tools/benchmark.rs"), "benchmark")?;
+        let revision = "a".repeat(40);
+        script(
+            &root.join("bin/git"),
+            r#"case "$1" in
+rev-parse) printf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+status) : ;;
+ls-tree) printf '100644 blob fixture' ;;
+-c) test "$7" = --output; printf archive > "$8" ;;
+*) exit 5 ;;
+esac"#,
+        )?;
+        script(
+            &root.join("bin/tar"),
+            r#"test "$1" = -xf; test "$3" = -C
+exec /bin/cp -R "$FIXTURE/src" "$FIXTURE/tools" "$FIXTURE/fuzz" "$FIXTURE/Cargo.toml" "$FIXTURE/Cargo.lock" "$4""#,
+        )?;
+        let receipts = root.join("receipts");
+        run(&driver, options(&receipts.join("fuzz"), &[]))?;
+        crate::benchmark::tests_workloads::compact_receipt(
+            &receipts.join("benchmark"),
+            root,
+            &revision,
+        )?;
+        Ok((driver, revision))
+    }
+
     fn transcript(root: &Path) -> Result<Run> {
         let driver = fixture(root)?;
         fs::create_dir_all(root.join("fuzz/seeds/a"))?;
@@ -159,6 +192,41 @@ test "$1 $2 $3 $4 $5 $6 $7" = '-- -runs=12 -max_total_time=2 -rss_limit_mb=64 -m
     }
 
     #[test]
+    fn input_drift_invalidates_an_otherwise_successful_target() -> Result<()> {
+        for (file, source, seeds, lock) in [
+            ("src/lib.rs", true, false, false),
+            ("fuzz/seeds/a/seed", false, true, false),
+            // The source inventory includes Cargo.lock independently of the explicit pin.
+            ("fuzz/Cargo.lock", true, false, true),
+        ] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "target-drift")?;
+            let root = tmp.path();
+            let driver = transcript(root)?;
+            script(
+                &root.join("bin/cargo"),
+                &format!(
+                    r#"if [ "$1" = fuzz ]; then printf fixture;exit;fi
+printf changed > "$FIXTURE/{file}"
+printf 'Done 4 runs in 1 second(s)\n'"#
+                ),
+            )?;
+            let out = root.join("receipt");
+            assert!(run(&driver, options(&out, &["a"])).is_err());
+            let report: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
+            let row = &report["targets"][0];
+            assert_eq!(row["status"], 0);
+            assert_eq!(row["completed_runs"], 4);
+            assert_eq!(row["artifacts_empty"], true);
+            assert_eq!(row["source_changed"], source);
+            assert_eq!(row["seeds_changed"], seeds);
+            assert_eq!(row["lockfile_changed"], lock);
+            assert_eq!(row["passed"], false);
+            assert_eq!(report["passed"], false);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn clean_exit_cannot_hide_an_artifact_or_zero_completed_runs() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "target-failure")?;
         let root = tmp.path();
@@ -190,4 +258,89 @@ esac"#,
         }
         Ok(())
     }
+
+    #[test]
+    fn a_replayed_campaign_requires_the_second_stream_dirty_log_and_last_target() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "fuzz-records")?;
+        let tree = tmp.path();
+        let (_, revision) = receipts(tree)?;
+        let root = tree.join("receipts/fuzz");
+        let evidence = crate::delivery::read_json(&root.join("evidence.json"))?;
+        let commands = evidence["commands"].as_array().unwrap();
+        let check = || successful_command(&root, commands, "source");
+        assert_eq!(check()?["stderr"], "source.stderr.log");
+        let stderr = root.join("source.stderr.log");
+        fs::write(&stderr, "x")?;
+        assert_eq!(
+            check().err().map(|e| e.to_string()).as_deref(),
+            Some("fuzz command transcript mismatch source")
+        );
+        fs::write(stderr, "")?;
+
+        let replay = || verify(&root, &revision, tree);
+        let result = replay()?;
+        assert_eq!(result["targets"]["a"]["completed_runs"], 4);
+        assert_eq!(result["targets"]["b"]["completed_runs"], 5);
+
+        // Keep byte counts and the process report consistent. The identity
+        // comparison must still reject a nonempty dirty transcript.
+        let mut changed = evidence;
+        let row = changed["commands"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["name"] == "dirty")
+            .unwrap();
+        row["supervision"]["stdout_bytes"] = json!(1);
+        fs::write(
+            root.join("dirty.process.json"),
+            row["supervision"].to_string(),
+        )?;
+        fs::write(root.join("dirty.stdout.log"), "x")?;
+        fs::write(root.join("evidence.json"), changed.to_string())?;
+        assert_eq!(
+            replay().err().map(|e| e.to_string()).as_deref(),
+            Some("fuzz identity transcript mismatch")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn offline_lock_drift_after_source_inventory_invalidates_a_complete_run() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "target-late-lock")?;
+        let root = tmp.path();
+        let driver = transcript(root)?;
+        let out = root.join("receipt");
+        let lock = root.join("fuzz/Cargo.lock");
+        LATE_LOCK.set(Some(lock.clone()));
+        let outcome = run(&driver, options(&out, &["a"]));
+        assert_eq!(fs::read_to_string(lock)?, "changed after inventory");
+        let report: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
+        let row = &report["targets"][0];
+        assert_eq!(row["status"], 0);
+        assert_eq!(row["completed_runs"], 4);
+        assert_eq!(row["artifacts_empty"], true);
+        assert_eq!(row["source_changed"], false);
+        assert_eq!(row["seeds_changed"], false);
+        assert_eq!(row["lockfile_changed"], true);
+        assert_eq!(row["passed"], false);
+        assert_eq!(report["passed"], false);
+        assert!(outcome.is_err());
+        Ok(())
+    }
+}
+
+// A file can change between the source inventory and the separate lockfile
+// read. Change only the scratch file registered by this exact fixture.
+#[cfg(all(test, unix))]
+thread_local! {
+    static LATE_LOCK: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+#[cfg(all(test, unix))]
+fn pin(file: &Path) -> Result<String> {
+    if let Some(expected) = LATE_LOCK.take() {
+        assert_eq!(file, expected);
+        fs::write(file, "changed after inventory")?;
+    }
+    sha(file)
 }

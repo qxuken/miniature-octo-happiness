@@ -1,3 +1,20 @@
+// A real ready line remains in the log. Track whether the client attempts
+// to consume the same announcement twice, while allowing any empty polls.
+#[cfg(all(test, unix))]
+thread_local! {
+    static LINES: std::cell::Cell<Option<usize>>=const{std::cell::Cell::new(None)};
+}
+#[cfg(all(test, unix))]
+fn read_ready(output: &Path) -> Result<Option<String>> {
+    let line = ready_line(output)?;
+    if line.is_some()
+        && let Some(n) = LINES.get()
+    {
+        LINES.set(Some(n + 1));
+    }
+    Ok(line)
+}
+
 #[cfg(test)]
 mod tests_local {
     use super::*;
@@ -98,6 +115,30 @@ mod tests_local {
         Ok(())
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_readiness_announcement_is_consumed_once() -> Result<()> {
+        let dir = Scratch::new(&std::env::temp_dir(), "assurance-once")?;
+        let run = context(&dir);
+        let mut c = Campaign::detached(&run, Path::new("proof"), "ready")?;
+        LINES.set(Some(0));
+        let result = c.ready_process(
+            cmd(["\0ready-fixture", "once"]),
+            "once",
+            (Duration::from_secs(2), 4.),
+            false,
+            |line| Ok(line.to_owned()),
+            |_, line| {
+                assert_eq!(line, "ready");
+                Ok(37)
+            },
+        );
+        assert_eq!(result.ok(), Some(37));
+        assert_eq!(LINES.take(), Some(1));
+        assert_eq!(c.evidence["commands"][0]["supervision"]["stopped"], true);
+        Ok(())
+    }
+
     #[test]
     fn readiness_keeps_client_result_and_retires_the_worker() -> Result<()> {
         let dir = Scratch::new(&std::env::temp_dir(), "assurance-ready")?;
@@ -137,6 +178,32 @@ mod tests_local {
             assert_eq!(record["supervision"]["stopped"], true);
             assert_eq!(record["passed"], !server_error);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_stopped_server_cannot_count_as_normal_completion() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "assurance-stop")?;
+        let run = context(&tmp);
+        let mut c = Campaign::detached(&run, Path::new("proof"), "expected success")?;
+        let request = c.request(cmd(["fixture"]), "stop", 1., &run.root)?;
+        let report = supervise::Report {
+            returncode: Some(-libc::SIGKILL),
+            stopped: true,
+            cleanup_verified: true,
+            ..Default::default()
+        };
+        let result = c.record("stop", &request, Ok(report), ExpectedExit::Success);
+        assert_eq!(
+            result.err().map(|e| e.to_string()),
+            Some(format!(
+                "stop failed (unexpected terminal status). See {}",
+                c.output.display()
+            ))
+        );
+        let proof = crate::delivery::read_json(&c.output.join("evidence.json"))?;
+        assert_eq!(proof["commands"][0]["passed"], false);
+        assert_eq!(proof["commands"][0]["supervision"]["stopped"], true);
         Ok(())
     }
 }

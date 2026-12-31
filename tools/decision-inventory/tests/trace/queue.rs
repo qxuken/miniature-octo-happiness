@@ -28,7 +28,7 @@ impl Work {
                 .push(id.into());
             return;
         }
-        let ledger = match contract(kind) {
+        let ledger = match review_contract(kind, proposal) {
             "loops" => "tooling-loops.md",
             "propagation" => "tooling-propagation.md",
             "results" => "tooling-observed-tier-a.md",
@@ -112,6 +112,24 @@ fn stale_proposals_and_same_named_owners_in_other_targets_stay_separate() {
     assert!(batches.contains("3\t1\tcheck-witness\ttwo\tfile.rs\trun\td\n"));
 }
 
+// A naturally two-sided ? may have assertion evidence instead of an
+// injected propagation contract. Never substitute just one direction.
+fn review_contract(kind: &str, binding: &str) -> &'static str {
+    if kind == "try_propagation"
+        && let Some((reject, accept)) = binding.split_once(", ")
+        && [("reject/0=", reject), ("accept/1=", accept)]
+            .iter()
+            .all(|(prefix, part)| {
+                part.strip_prefix(*prefix)
+                    .is_some_and(|name| !name.is_empty() && !name.contains([',', '=']))
+            })
+    {
+        "results"
+    } else {
+        contract(kind)
+    }
+}
+
 fn witnessed(obs: &Value, id: &str, binding: &str) -> bool {
     let Some(by_code) = obs["witnesses"][id].as_object() else {
         return false;
@@ -120,10 +138,21 @@ fn witnessed(obs: &Value, id: &str, binding: &str) -> bool {
         let Some((op, test)) = field.split_once('=') else {
             return false;
         };
-        let code = match contract(id.rsplit_once(':').unwrap().1) {
+        let code = match review_contract(id.rsplit_once(':').unwrap().1, binding) {
+            "loops" if loop_binding::break_witness(id).is_some() => {
+                if !loop_binding::matches_exit(id, op, test) || by_code.contains_key("5") {
+                    return false;
+                }
+                Some("2")
+            }
             "loops" => Some("5"),
             "propagation" => Some("1"),
-            _ => op.strip_prefix("redirect/"),
+            "results" if op == "reject/0" => Some("1"),
+            "results" if op == "accept/1" => Some("0"),
+            _ => op
+                .strip_prefix("redirect/")
+                .or_else(|| op.strip_prefix("previous/"))
+                .or_else(|| op.strip_prefix("arm-value/")),
         };
         by_code.iter().any(|(k, names)| {
             code.is_none_or(|n| n == k) && names.as_array().unwrap().iter().any(|n| n == test)
@@ -131,15 +160,104 @@ fn witnessed(obs: &Value, id: &str, binding: &str) -> bool {
     })
 }
 
-// A comparison file may be left from another run. Require every
-// proposed operator to have a unique detecting trial on this input.
-fn detected(d: &Value, binding: &str, trials: &[Value]) -> bool {
-    let width = match d["kind"].as_str().unwrap() {
+fn width(d: &Value) -> usize {
+    match d["kind"].as_str().unwrap() {
         "match" => d["alternatives"].as_array().unwrap().len(),
         "short_circuit_and" | "short_circuit_or" | "if" | "while" | "match_guard" => {
             d["conditions"].as_array().unwrap().len()
         }
         _ => 1,
+    }
+}
+
+// Explain where to look in the raw trials. A shared assertion can still
+// lack a natural witness or use an operator the comparator won't admit.
+fn operand_report(out: &mut String, d: &Value, rows: [&[Value]; 2]) {
+    let id = d["id"].as_str().unwrap();
+    for slot in 0..width(d) {
+        let [debug, release] = rows.map(|trials| {
+            let mut results = BTreeMap::new();
+            for row in trials.iter().filter(|r| r["slot"] == slot) {
+                let op = row["change"].as_str().unwrap();
+                let last = row["trials"].as_array().unwrap().last().unwrap();
+                let name = last[0].as_str().unwrap();
+                let verdict = last[1].as_str().unwrap();
+                assert!(results.insert(op, (name, verdict)).is_none());
+            }
+            results
+        });
+        let assertions = |results: &BTreeMap<_, (&str, &str)>| {
+            results.values().any(|(_, verdict)| *verdict == "assertion")
+        };
+        let reason = if debug.is_empty() || release.is_empty() {
+            "no-trial"
+        } else if !assertions(&debug) || !assertions(&release) {
+            "no-assertion"
+        } else if debug
+            .iter()
+            .any(|(op, pair)| pair.1 == "assertion" && release.get(op) == Some(pair))
+        {
+            "shared-assertion"
+        } else {
+            "different-witnesses"
+        };
+        writeln!(
+            out,
+            "{id}\t{slot}\t{reason}\t{}\t{}",
+            serde_json::to_string(&debug).unwrap(),
+            serde_json::to_string(&release).unwrap()
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn operand_report_never_pools_different_slots_tests_or_operators() {
+    let d = json!({"id":"site","kind":"match","alternatives":["a","b","c","d","e"]});
+    let trial = |slot: u32, change: &str, test: &str, verdict: &str| json!({"slot":slot,"change":change,"trials":[["earlier","survived"],[test,verdict]]});
+    let debug = (0..5)
+        .map(|slot| trial(slot, "redirect", "x", "assertion"))
+        .collect::<Vec<_>>();
+    let release = [
+        trial(0, "redirect", "x", "assertion"),
+        trial(1, "redirect", "y", "assertion"),
+        trial(2, "previous", "x", "assertion"),
+        trial(3, "redirect", "x", "unwrap"),
+    ];
+    let mut report = String::new();
+    operand_report(&mut report, &d, [&debug, &release]);
+    assert_eq!(
+        report
+            .lines()
+            .map(|line| line.split('\t').nth(2).unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "shared-assertion",
+            "different-witnesses",
+            "different-witnesses",
+            "no-assertion",
+            "no-trial"
+        ]
+    );
+    assert!(!report.contains("earlier"));
+}
+
+// A comparison file may be left from another run. Require every
+// proposed operator to have a unique detecting trial on this input.
+fn detected(d: &Value, binding: &str, trials: &[Value]) -> bool {
+    let width = if d["kind"] == "try_propagation" {
+        if review_contract("try_propagation", binding) == "results" {
+            2
+        } else if !binding
+            .split_once('=')
+            .is_some_and(|(op, _)| flow_binding::valid(op))
+        {
+            return false;
+        } else {
+            1
+        }
+    } else {
+        width(d)
     };
     width > 0
         && binding.split(", ").count() == width
@@ -160,6 +278,47 @@ fn detected(d: &Value, binding: &str, trials: &[Value]) -> bool {
                 completed(op, test, row)
             }
         })
+}
+
+#[test]
+fn paired_try_needs_both_natural_directions_and_distinct_assertion_slots() {
+    let id = "t::bin:file.rs:5:6:try_propagation";
+    let d = json!({"kind":"try_propagation"});
+    let pair = "reject/0=ok, accept/1=err";
+    let obs = json!({"witnesses":{id:{"1":["ok"],"0":["err"]}}});
+    let rows = [
+        json!({"id":id,"change":"reject","slot":0,"trials":[["ok","assertion"]]}),
+        json!({"id":id,"change":"accept","slot":1,"trials":[["err","assertion"]]}),
+    ];
+    assert_eq!(review_contract("try_propagation", pair), "results");
+    assert_eq!(
+        review_contract("try_propagation", "propagate=ok"),
+        "propagation"
+    );
+    assert!(witnessed(&obs, id, pair));
+    assert!(!witnessed(&obs, id, "reject/0=err, accept/1=ok"));
+    assert!(!witnessed(
+        &json!({"witnesses":{id:{"1":["ok","err"]}}}),
+        id,
+        pair
+    ));
+    assert!(detected(&d, pair, &rows));
+    assert!(!detected(&d, pair, &rows[..1]));
+    for bad in [
+        "reject/0=ok",
+        "accept/1=err",
+        "accept/1=err, reject/0=ok",
+        "reject/0=ok, reject/0=ok",
+        "reject/0=ok, accept/1=err, accept/1=err",
+    ] {
+        assert!(!detected(&d, bad, &rows));
+    }
+    let mut stale = rows.to_vec();
+    stale.push(rows[0].clone());
+    assert!(!detected(&d, pair, &stale));
+    stale.pop();
+    stale[1]["trials"][0][1] = json!("survived");
+    assert!(!detected(&d, pair, &stale));
 }
 
 #[test]
@@ -210,6 +369,8 @@ fn action(
 fn queue_requires_the_named_test_at_the_required_outcome_in_both_builds() {
     for (kind, op, code) in [
         ("match", "redirect/1", "1"),
+        ("match", "previous/1", "1"),
+        ("match", "arm-value/1", "1"),
         ("try_propagation", "propagate", "1"),
         ("for_iteration", "prefix-0", "5"),
     ] {
@@ -260,7 +421,7 @@ fn review_queue() {
         assert_eq!(obs["probe"], probe);
         assert_eq!(obs["source"], *src);
         let hash = format!("{:x}", Sha256::digest(serde_json::to_vec(&obs).unwrap()));
-        let mut trials = BTreeMap::<String, Vec<Value>>::new();
+        let mut trials = BTreeMap::new();
         for name in ["results", "loops", "propagation"] {
             let mut full = read(&dir.join(p).join(format!("{name}.json")));
             scope().verify(&full);
@@ -269,12 +430,12 @@ fn review_queue() {
             assert_eq!(full["probe"], probe);
             assert_eq!(full["runner"], runner);
             assert_eq!(full["observations"], hash);
+            let mut by_id = BTreeMap::<String, Vec<Value>>::new();
             for case in full["cases"].take().as_array_mut().unwrap().drain(..) {
                 let id = case["id"].as_str().unwrap();
-                if contract(id.rsplit_once(':').unwrap().1) == name {
-                    trials.entry(id.to_owned()).or_default().push(case);
-                }
+                by_id.entry(id.to_owned()).or_default().push(case);
             }
+            trials.insert(name, by_id);
         }
         (obs, trials)
     });
@@ -290,6 +451,7 @@ fn review_queue() {
         "id\towner\taction\tdebug\trelease\tdebug_missing\trelease_missing\tproposal\n",
     );
     let mut counts = BTreeMap::new();
+    let mut operands = String::from("id\tslot\tcomparison\tdebug\trelease\n");
     let decisions = inv["decisions"].as_array().unwrap();
     let records = review["records"].as_array().unwrap();
     assert_eq!(decisions.len(), records.len());
@@ -300,7 +462,11 @@ fn review_queue() {
         }
         let id = d["id"].as_str().unwrap();
         let kind = d["kind"].as_str().unwrap();
-        let proposal = proposals[contract(kind)][id].as_str();
+        let proposal = proposals[contract(kind)][id].as_str().or_else(|| {
+            proposals["results"][id]
+                .as_str()
+                .filter(|v| kind == "try_propagation" && review_contract(kind, v) == "results")
+        });
         let listed = review["historical_targets"]
             .as_array()
             .unwrap()
@@ -308,18 +474,32 @@ fn review_queue() {
         let model = Model::new(d);
         let [a, b] = inputs.each_ref().map(|(obs, rows)| {
             let hits = observations(obs, id);
-            let trials = rows.get(id).into_iter().flatten().collect::<Vec<_>>();
+            let trials = rows[contract(kind)]
+                .get(id)
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>();
             let state = gap_state(kind, &hits, &trials);
             (state, model.missing(&hits).join(","))
         });
         let states = [a.0, b.0];
         let missing = [a.1, b.1];
         let observed = proposal.is_some_and(|v| {
+            let selected = review_contract(kind, v);
             inputs.iter().all(|(o, rows)| {
-                witnessed(o, id, v) && rows.get(id).is_some_and(|t| detected(d, v, t))
-            }) && (contract(kind) != "results" || missing.iter().all(String::is_empty))
+                witnessed(o, id, v) && rows[selected].get(id).is_some_and(|t| detected(d, v, t))
+            }) && (selected != "results" || missing.iter().all(String::is_empty))
         });
         let next = action(listed, proposal, observed, &states, &missing);
+        if contract(kind) == "results" && next == "inspect-trial" {
+            operand_report(
+                &mut operands,
+                d,
+                inputs
+                    .each_ref()
+                    .map(|(_, rows)| rows["results"][id].as_slice()),
+            );
+        }
         *counts.entry(next).or_insert(0usize) += 1;
         let owner = d["owner"].as_str().unwrap();
         let proposal = proposal.unwrap_or("");
@@ -340,5 +520,6 @@ fn review_queue() {
     let (drafts, batches) = work.reports();
     fs::write(dir.join("review-drafts.tsv"), drafts).unwrap();
     fs::write(dir.join("review-batches.tsv"), batches).unwrap();
+    fs::write(dir.join("review-operands.tsv"), operands).unwrap();
     fs::write(dir.join("review-queue.tsv"), output).unwrap();
 }

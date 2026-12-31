@@ -99,6 +99,23 @@ fn persistent_study_progress_survives_interrupted_credential_cutover() {}
 }
 
 #[cfg(all(test, unix))]
+thread_local! {
+    static DENY_RETIREMENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(all(test, unix))]
+fn retire_runtime(runtime: &Path) -> std::io::Result<()> {
+    if DENY_RETIREMENT.take() {
+        assert_eq!(runtime.file_name().unwrap(), "runtime");
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "private runtime still in use",
+        ));
+    }
+    fs::remove_dir_all(runtime)
+}
+
+#[cfg(all(test, unix))]
 mod tests_local {
     use super::*;
     fn setup_worker(root: &Path) -> Run {
@@ -116,6 +133,7 @@ build)
 test)
     test -s "$STUDY_OLD_BINARY"
     test -s "$STUDY_NEW_BINARY"
+    if test -e "$FIXTURES/drift"; then printf drift >>"$STUDY_OLD_BINARY"; fi
     test -s apps/study-peer/tests/cli_upgrade.rs
     mkdir "$STUDY_UPGRADE_EVIDENCE"
     printf '%s\n' 'PASS old-old' 'PASS reachable mixed-version ALPN' 'PASS complete causal records' > "$STUDY_UPGRADE_EVIDENCE/events.log"
@@ -127,11 +145,7 @@ esac
         );
         context
     }
-    #[test]
-    fn worker_keeps_distinct_endpoint_receipts_and_retires_generated_inputs() {
-        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-mixed").unwrap();
-        let root = tmp.path();
-        let context = setup_worker(root);
+    fn prepare_seed(root: &Path) {
         let seed = root.join("seed");
         for endpoint in ["old", "new"] {
             let dir = seed.join(endpoint);
@@ -149,6 +163,45 @@ esac
             json!({"old":HISTORICAL,"new":CURRENT}).to_string(),
         )
         .unwrap();
+    }
+    #[test]
+    fn runtime_retirement_failure_preserves_any_prior_worker_failure() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-retire").unwrap();
+        let root = tmp.path();
+        let context = setup_worker(root);
+        prepare_seed(root);
+        for drift in [false, true] {
+            let work = root.join(if drift { "changed" } else { "clean" });
+            if drift {
+                fs::write(root.join("transcripts/drift"), "").unwrap();
+            }
+            DENY_RETIREMENT.set(true);
+            let outcome = worker(&context, &root.join("seed"), &work);
+            let expected = if drift {
+                "study sources or binary changed during execution\nprivate runtime cleanup failed: private runtime still in use"
+            } else {
+                "private runtime still in use"
+            };
+            assert_eq!(
+                outcome.err().map(|e| e.to_string()).as_deref(),
+                Some(expected)
+            );
+            let receipt = delivery::read_json(&work.join("result/evidence.json")).unwrap();
+            assert_eq!(receipt["verified"], false);
+            assert_eq!(receipt["runtime_removed"], false);
+            assert_eq!(receipt["error"], expected);
+            assert!(receipt.get("artifacts").is_none());
+            assert!(work.join("runtime").is_dir());
+        }
+    }
+
+    #[test]
+    fn worker_keeps_distinct_endpoint_receipts_and_retires_generated_inputs() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-mixed").unwrap();
+        let root = tmp.path();
+        let context = setup_worker(root);
+        prepare_seed(root);
+        let seed = root.join("seed");
         let work = root.join("work");
         let result = run(
             &context,
@@ -185,14 +238,51 @@ esac
         }
     }
     #[test]
+    fn worker_refuses_late_changes_to_the_old_endpoint() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-mixed").unwrap();
+        let root = tmp.path();
+        let context = setup_worker(root);
+        prepare_seed(root);
+        // Exercise both checks against the same seed, including a full
+        // successful inventory before the old endpoint drifts.
+        let pristine = root.join("pristine");
+        let initial = worker(&context, &root.join("seed"), &pristine);
+        assert!(initial.is_ok(), "{initial:?}");
+        let proof = delivery::read_json(&pristine.join("result/evidence.json")).unwrap();
+        assert_eq!(proof["verified"], true);
+        assert_eq!(proof["runtime_removed"], true);
+        // The old endpoint sorts last in the post-run inventory.
+        fs::write(root.join("transcripts/drift"), "").unwrap();
+        let changed = root.join("changed");
+        let result = worker(&context, &root.join("seed"), &changed);
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("study sources or binary changed during execution")
+        );
+        let evidence = delivery::read_json(&changed.join("result/evidence.json")).unwrap();
+        assert_eq!(evidence["verified"], false);
+        assert_eq!(evidence["runtime_removed"], true);
+        assert!(!changed.join("runtime").exists());
+    }
+    #[test]
     fn native_upgrade_binds_the_copied_report_to_both_archives_and_detects_a_changed_binary() {
-        verify_upgrade(false);
+        verify_upgrade(false, false);
     }
     #[test]
     fn offline_container_rechecks_archives_after_retiring_both_resources() {
-        verify_upgrade(true);
+        verify_upgrade(true, false);
     }
-    fn verify_upgrade(container: bool) {
+    #[test]
+    fn native_execution_error_prevents_publication_of_the_worker_copy() {
+        verify_upgrade(false, true);
+    }
+
+    #[test]
+    fn windows_controller_records_the_runtime_before_the_worker_publishes() {
+        crate::support::windows_controller(|| verify_upgrade(false, false));
+    }
+
+    fn verify_upgrade(container: bool, change_binary: bool) {
         use crate::serialization_scale::offline_tools::script;
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-archives").unwrap();
         let root = tmp.path();
@@ -271,6 +361,9 @@ esac
 "#,
         );
         let output = root.join("proof");
+        if change_binary {
+            fs::write(bin.join("drift"), "").unwrap();
+        }
         let result = run(
             &context,
             Options {
@@ -280,6 +373,17 @@ esac
                 docker_image: container.then(|| "fixture".to_owned()),
             },
         );
+        if change_binary {
+            assert_eq!(
+                result.err().map(|err| err.to_string()).as_deref(),
+                Some("study sources or binary changed during execution")
+            );
+            let proof = delivery::read_json(&output.join("evidence.json")).unwrap();
+            assert_eq!(proof["verified"], false);
+            assert!(!output.join("work/runtime").exists());
+            assert!(!output.join("result").exists());
+            return;
+        }
         assert_eq!(result.as_ref().err().map(|err| format!("{err:#}")), None);
         let control = delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(control["verified"], true);
@@ -289,6 +393,10 @@ esac
         }
         let copy = output.join("result");
         let receipt = delivery::read_json(&copy.join("evidence.json")).unwrap();
+
+        if win() {
+            assert_eq!(receipt["offline_runtime"], "runtime");
+        }
         let hash = receipt["fixture_sha256"].as_str().unwrap();
         assert_eq!(
             control["worker_sha256"],
@@ -296,6 +404,17 @@ esac
         );
         assert_eq!(control["sources"]["old"]["revision"], HISTORICAL);
         assert_eq!(control["sources"]["new"]["revision"], CURRENT);
+        for label in ["old", "new"] {
+            let mut stale = control["sources"].clone();
+            stale[label]["revision"] = json!("unrelated");
+            assert_eq!(
+                verify_copy(&copy, &stale, hash)
+                    .err()
+                    .map(|e| e.to_string())
+                    .as_deref(),
+                Some("copied source differs from frozen seed")
+            );
+        }
         let changed = copy.join("new-study-peer");
         fs::write(changed, b"changed").unwrap();
         assert_eq!(
@@ -304,5 +423,45 @@ esac
                 .to_string(),
             "copied artifact inventory differs"
         );
+    }
+    #[test]
+    fn offline_worker_selects_the_filesystem_command() {
+        for linux in [true, false] {
+            crate::LINUX_ARGS.set(linux);
+            let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-command").unwrap();
+            let root = tmp.path();
+            let context = setup_worker(root);
+            prepare_seed(root);
+            let work = root.join("work");
+            let result = worker(&context, &root.join("seed"), &work);
+            assert!(result.is_ok(), "{result:?}");
+            let proof = delivery::read_json(&work.join("result/evidence.json")).unwrap();
+            crate::expect_filesystem_receipt(&proof, &dunce::canonicalize(work).unwrap());
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+use crate::support::win;
+#[cfg(all(test, unix))]
+impl Campaign<'_> {
+    // Record the request in the worker transcript. No native ACL call.
+    fn restrict_directories(&mut self, dirs: &[(&str, &Path)]) -> Result<()> {
+        let runtime = self.output.parent().unwrap().join("runtime");
+        ensure!(
+            dirs == [("runtime", runtime.as_path())] && runtime.is_dir(),
+            "worker runtime must already exist"
+        );
+        ensure!(
+            self.evidence["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["name"].as_str().unwrap())
+                .eq(["source", "dirty"]),
+            "runtime must be restricted before execution"
+        );
+        self.evidence["offline_runtime"] = json!(dirs[0].0);
+        Ok(())
     }
 }

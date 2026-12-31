@@ -1,3 +1,65 @@
+// Supply the candidate verifier with a pinned synthetic controller and
+// worker. The retained files are sparse. No resource driver runs here.
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+pub(crate) fn envelope_receipt(dir: &Path, revision: &str, tree: &Path) -> Result<String> {
+    let source = crate::support::qualification_inventory(tree, &[])?;
+    let worker = dir.join("run");
+    let data = worker.join("data");
+    fs::create_dir_all(data.join("stack-worker"))?;
+    let rows: Vec<Value> =
+        serde_json::from_str(include_str!("../tests/resource-envelope-rows.json"))?;
+    for (index, name) in ENVELOPE_IMAGES {
+        fs::File::create(data.join(name))?.set_len(rows[index]["file_bytes"].as_u64().unwrap())?;
+    }
+    let mut raw = vec![];
+    for row in &rows {
+        serde_json::to_writer(&mut raw, row)?;
+        raw.push(b'\n');
+    }
+    fs::write(worker.join("run.jsonl"), &raw)?;
+    fs::write(worker.join("run.stderr"), [])?;
+    let mut run = json!({"passed":true,"rows":rows});
+    process_evidence(
+        &mut run,
+        &Report {
+            pid: Some(22),
+            elapsed_seconds: 1.,
+            returncode: Some(0),
+            stdout_bytes: raw.len() as u64,
+            rss_samples_kib: vec![100, 400, 200],
+            cleanup_verified: true,
+            ..Report::default()
+        },
+    )?;
+    write_json(&worker.join("run.json"), &run)?;
+    let binary = worker.join("driver");
+    fs::write(&binary, b"inert fixture")?;
+    let proof = worker.join("evidence.json");
+    write_json(
+        &proof,
+        &json!({
+            "offline_fixture":true,"verified":true,"passed":true,
+            "revision":revision,"profile":"envelope","source_hashes":source,
+            "binary_sha256":sha(&binary)?,"run":run,
+            "rustc":"host: aarch64-apple-darwin","filesystem":"APFS",
+            "artifacts":inventory(&worker, &[])?,
+        }),
+    )?;
+    let archive = dir.join("source.tar");
+    fs::write(&archive, b"synthetic archive")?;
+    let receipt = dir.join("evidence.json");
+    write_json(
+        &receipt,
+        &json!({
+            "offline_fixture":true,"scope":"frozen resource qualification",
+            "verified":true,"passed":true,"dirty":false,"cancelled":false,
+            "archive_sha256":sha(&archive)?,"engine_revision":revision,
+            "worker_sha256":sha(&proof)?,"filesystem":"APFS","source_sha256":source,
+        }),
+    )?;
+    sha(&receipt)
+}
+
 #[cfg(test)]
 mod tests_planning {
     use super::*;
@@ -218,9 +280,12 @@ mod tests_planning {
         let tmp = Scratch::new(&std::env::temp_dir(), "resource-identity")?;
         let root = tmp.path();
         let context = Run::new(root.into());
+        let _table = reply::process_fixture();
         for (label, inspect, failure, expected) in [
             ("complete", false, None, None),
             ("missing", true, None, Some("missing resource PID")),
+            ("zombie", true, None, None),
+            ("live", true, None, Some("owned process group still live")),
             (
                 "exit",
                 false,
@@ -242,6 +307,11 @@ mod tests_planning {
                 |request| {
                     fs::write(&request.stdout, b"{}\n")?;
                     Ok(Report {
+                        pid: match label {
+                            "zombie" => Some(80_000_001),
+                            "live" => Some(80_000_002),
+                            _ => None,
+                        },
                         returncode: Some(if failure.is_some() { 2 } else { 0 }),
                         failure: failure.map(str::to_owned),
                         stdout_bytes: 3,
@@ -259,6 +329,9 @@ mod tests_planning {
             assert_eq!(result.is_ok(), expected.is_none());
             assert_eq!(receipt["passed"], expected.is_none());
             assert_eq!(receipt["failure"], json!(expected));
+            if matches!(label, "zombie" | "live") {
+                assert_eq!(receipt["owned_live_processes_absent"], label == "zombie");
+            }
         }
         Ok(())
     }
@@ -271,6 +344,35 @@ mod reply {
     use super::*;
     use crate::support::Scratch;
     const MARKER: &str = "offline-resource-mode";
+    // Only the transcript uses these synthetic identities. Native receipts
+    // still inspect their original process table.
+    thread_local! {static MOCK:std::cell::Cell<bool> = const{std::cell::Cell::new(false)};}
+    pub(super) struct ProcessFixture;
+    pub(super) fn process_fixture() -> ProcessFixture {
+        assert!(!MOCK.replace(true));
+        ProcessFixture
+    }
+    impl Drop for ProcessFixture {
+        fn drop(&mut self) {
+            MOCK.set(false);
+        }
+    }
+    pub(super) fn process_table() -> Result<BTreeMap<i32, supervise::Identity>> {
+        if !MOCK.get() {
+            return supervise::process_table();
+        }
+        let row = |pid, group, state: &str| supervise::Identity {
+            pid,
+            group,
+            parent: 1,
+            start: "fixture".into(),
+            state: state.into(),
+        };
+        Ok(BTreeMap::from([
+            (61, row(61, 80_000_002, "S")),
+            (62, row(62, 80_000_001, "Z+")),
+        ]))
+    }
     impl Campaign<'_> {
         pub(super) fn capture(
             &mut self,
@@ -285,7 +387,10 @@ mod reply {
             self.evidence["offline_fixture"] = json!(true);
             match label {
                 "rustc" => Ok("transcript".into()),
-                "filesystem" => Ok("private fixture".into()),
+                "filesystem" => {
+                    crate::expect_filesystem_args(&args, &self.output);
+                    Ok("private fixture".into())
+                }
                 _ => anyhow::bail!("unexpected command {label}"),
             }
         }
@@ -324,6 +429,18 @@ mod reply {
                 }
                 "namespace-build" => {
                     let shim = self.output.join("namespace-shim");
+                    for (flag, present) in [
+                        ("-dynamiclib", !crate::linux_args()),
+                        ("-shared", crate::linux_args()),
+                        ("-fPIC", crate::linux_args()),
+                        ("-ldl", crate::linux_args()),
+                    ] {
+                        assert_eq!(
+                            args.iter().filter(|x| *x == flag).count(),
+                            usize::from(present),
+                            "{flag}: {args:?}"
+                        );
+                    }
                     ensure!(arg("-o")? == shim.as_os_str(), "wrong linker output");
                     fs::write(shim, b"inert shim")?;
                 }
@@ -738,5 +855,53 @@ mod reply {
             }
             Ok(())
         }
+        #[test]
+        fn offline_worker_selects_filesystem_and_linker_flags() -> Result<()> {
+            for linux in [true, false] {
+                crate::LINUX_ARGS.set(linux);
+                replay(
+                    "namespace",
+                    Profile::NamespaceFailures,
+                    &"a".repeat(40),
+                    None,
+                )?;
+            }
+            Ok(())
+        }
+
+        #[test]
+        fn offline_native_copyback_forwards_the_controller_platform() -> Result<()> {
+            let host = crate::linux_args();
+            for linux in [false, true] {
+                crate::LINUX_ARGS.set(linux);
+                let proof = sustained_archive_worker_rechecks_copied_samples_before_qualification();
+                crate::LINUX_ARGS.set(host);
+                proof?;
+                assert_eq!(COPYBACK_MACOS.take(), Some(!linux));
+            }
+            Ok(())
+        }
     }
+}
+
+#[cfg(all(test, unix))]
+thread_local! {
+    static COPYBACK_MACOS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+#[cfg(all(test, unix))]
+fn copyback_macos_platform() -> bool {
+    !crate::linux_args()
+}
+#[cfg(all(test, unix))]
+fn trace_proof(
+    output: &Path,
+    source: &BTreeMap<String, String>,
+    revision: &str,
+    profile: Profile,
+    schedule: BreadthSchedule,
+    macos: bool,
+    proof: &Value,
+) -> Result<()> {
+    COPYBACK_MACOS.set(Some(macos));
+    check_proof(output, source, revision, profile, schedule, macos, proof)
 }

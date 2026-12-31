@@ -1,13 +1,20 @@
 #[cfg(all(test, unix))]
-mod tests_local {
+pub(crate) mod tests_local {
     use super::*;
     use crate::serialization_scale::offline_tools::{script, setup};
 
     #[test]
     fn refusal_record_is_exclusive_to_the_ninth_full_nested_round() {
-        for (nested, pairs, expected_round) in
-            [(false, 256, None), (true, 255, None), (true, 256, Some(9))]
-        {
+        check_refusals(&[(false, 256, None), (true, 255, None), (true, 256, Some(9))]);
+    }
+
+    #[test]
+    fn refusal_at_full_width_is_required_exactly_once() {
+        check_refusals(&[(true, 256, Some(9))]);
+    }
+
+    fn check_refusals(cases: &[(bool, u64, Option<u64>)]) {
+        for &(nested, pairs, expected_round) in cases {
             let profile = Some(Workload {
                 pairs,
                 nested,
@@ -52,11 +59,12 @@ mod tests_local {
         Ok(())
     }
 
-    #[test]
-    fn offline_archived_driver_requires_matching_pinned_nested_history() -> Result<()> {
-        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "soak-receipt")?;
-        let root = tmp.path();
-        let context = setup(
+    pub(crate) fn archived_driver(
+        root: &Path,
+        output: &Path,
+        clean: bool,
+    ) -> Result<(String, Value)> {
+        let mut context = setup(
             root,
             r#"
 if test "$1" = -V;then echo cargo-fixture;exit 0;fi
@@ -91,12 +99,41 @@ cat "$FIXTURES/records"
         }
         let last = json!({"complete":true,"rounds":2,"elapsed_ms":0,"reads":4,"records":8,"nested_bytes":128});
         fs::write(root.join("transcripts/records"), format!("{rows}{last}\n"))?;
-        let output = root.join("output");
+        if clean {
+            // Complete the disposable Git workspace before recording a clean
+            // candidate. The stand-in tools and output are outside its inputs.
+            context.status(&cmd(["git", "read-tree", "HEAD"]))?;
+            context.status(&cmd(["git", "checkout-index", "--all"]))?;
+            let manifest = root.join("Cargo.toml");
+            fs::write(
+                &manifest,
+                fs::read_to_string(&manifest)?.replacen(
+                    "[package]",
+                    "[package]\nrust-version=\"1.100\"",
+                    1,
+                ),
+            )?;
+            fs::create_dir_all(root.join(".git/info"))?;
+            fs::write(root.join(".git/info/exclude"), "transcripts/\n")?;
+            context.status(&cmd(["git", "add", "Cargo.toml", HARNESS]))?;
+            context.status(&cmd([
+                "git",
+                "-c",
+                "user.email=fixture@localhost",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "commit.gpgSign=false",
+                "commit",
+                "-qm",
+                "soak candidate",
+            ]))?;
+        }
         let outcome = run(
             &context,
             Options {
                 revision: "HEAD".into(),
-                output: output.clone(),
+                output: output.to_owned(),
                 seconds: 1,
                 rounds: 2,
                 pairs_per_writer: 2,
@@ -104,6 +141,15 @@ cat "$FIXTURES/records"
             },
         );
         assert!(outcome.is_ok(), "{outcome:#?}");
+        Ok((rows, last))
+    }
+
+    #[test]
+    fn offline_archived_driver_requires_matching_pinned_nested_history() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "soak-receipt")?;
+        let root = tmp.path();
+        let output = root.join("output");
+        let (rows, last) = archived_driver(root, &output, false)?;
         let pin = sha(&output.join("evidence.json"))?;
         let proof = replay(&output, Some(&pin));
         assert!(proof.is_ok(), "{proof:?}");
@@ -117,9 +163,40 @@ cat "$FIXTURES/records"
         assert_eq!(report["engine_revision"], summary["engine_revision"]);
         assert_eq!(report["binary_sha256"], sha(&output.join(BINARY))?);
         assert_eq!(
-            replay(&output, Some("changed")).unwrap_err().to_string(),
-            "soak evidence pin mismatch"
+            replay(&output, Some("changed"))
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("soak evidence pin mismatch")
         );
+        // Even a symlink to identical private bytes must fail before hashing.
+        let release = output.join("build/release");
+        let moved = output.join("build/saved");
+        fs::rename(&release, &moved)?;
+        std::os::unix::fs::symlink("saved", &release)?;
+        assert_eq!(
+            replay(&output, Some(&pin))
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("soak executable directory must be regular")
+        );
+        fs::remove_file(&release)?;
+        fs::rename(moved, release)?;
+        // A new outer digest cannot excuse a stale second stream.
+        let mut stale = report;
+        stale["logs_sha256"]["stderr.log"] = json!("0".repeat(64));
+        let manifest = output.join("evidence.json");
+        let original = fs::read(&manifest)?;
+        fs::write(&manifest, stale.to_string())?;
+        assert_eq!(
+            replay(&output, Some(&sha(&manifest)?))
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("soak log differs from receipt: stderr.log")
+        );
+        fs::write(manifest, original)?;
         fs::write(output.join("rounds.jsonl"), rows)?;
         assert_eq!(
             replay(&output, Some(&pin)).unwrap_err().to_string(),
@@ -127,4 +204,12 @@ cat "$FIXTURES/records"
         );
         Ok(())
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn only_an_existing_path_supplies_a_positive_block_size() {
+    let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "allocation-size").unwrap();
+    assert!(block_size(&tmp.path().join("absent")).is_err());
+    assert!(block_size(tmp.path()).is_ok_and(|size| size > 0));
 }

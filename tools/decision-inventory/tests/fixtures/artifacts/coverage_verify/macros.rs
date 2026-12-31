@@ -6,6 +6,15 @@ mod tests_artifacts {
     // macro library is loaded or instrumented by these stand-ins.
     #[test]
     fn collection_records_all_inputs_but_rejects_the_first_missing_diagnostic() -> Result<()> {
+        collect_fixture(2)
+    }
+
+    #[test]
+    fn successful_collection_reports_each_diagnostic_in_registry_order() -> Result<()> {
+        collect_fixture(ui::CASES.len())
+    }
+
+    fn collect_fixture(count: usize) -> Result<()> {
         use crate::coverage::tests_artifacts::script;
         let tmp = Scratch::new(&std::env::temp_dir(), "ui-complete")?;
         let root = tmp.path();
@@ -31,7 +40,7 @@ printf library > "$CARGO_TARGET_DIR/debug/$LIBRARY""#
 *'--print sysroot') printf '%s' "$FIXTURE" ;;
 "#,
         );
-        for (i, (derive, _, message, line, col)) in ui::CASES.into_iter().take(2).enumerate() {
+        for (i, (derive, _, message, line, col)) in ui::CASES.into_iter().take(count).enumerate() {
             let name = format!("ui{i:02}");
             let primary = json!({"level":"error","message":message,"spans":[{"is_primary":true,"file_name":out.join(format!("{name}.rs")),"line_start":line,"column_start":col}]});
             let summary =
@@ -68,14 +77,27 @@ exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
                 evidence_sha256: None,
             },
         );
+        let complete = count == ui::CASES.len();
         assert_eq!(
-            collected.err().map(|e| e.to_string()).as_deref(),
-            Some("ui02")
+            collected.err().map(|e| e.to_string()),
+            (!complete).then(|| format!("ui{count:02}"))
         );
         let evidence: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
         assert_eq!(evidence["collection"], true);
-        assert_eq!(evidence["passed"], false);
-        assert!(evidence.get("report").is_none());
+        assert_eq!(evidence["passed"], complete);
+        if complete {
+            let cases = evidence["report"]["cases"].as_array().unwrap();
+            assert_eq!(cases.len(), count);
+            for (i, (derive, _, message, line, col)) in ui::CASES.into_iter().enumerate() {
+                assert_eq!(cases[i]["case"], format!("ui{i:02}"));
+                assert_eq!(cases[i]["derive"], derive);
+                assert_eq!(cases[i]["message"], message);
+                assert_eq!(cases[i]["line"], line);
+                assert_eq!(cases[i]["column"], col);
+            }
+        } else {
+            assert!(evidence.get("report").is_none());
+        }
         let logs = evidence["commands"].as_array().unwrap();
         for (i, (derive, src, ..)) in ui::CASES.into_iter().enumerate() {
             let name = format!("ui{i:02}");
@@ -86,7 +108,7 @@ exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
                 fs::read_to_string(out.join(format!("{name}.rs")))?,
                 format!("#[derive(weekend_db_macros::{derive})]\n{src}\n")
             );
-            assert_eq!(out.join(format!("{name}.profdata")).exists(), i < 2);
+            assert_eq!(out.join(format!("{name}.profdata")).exists(), i < count);
         }
         Ok(())
     }
@@ -124,8 +146,8 @@ exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
         };
         let good = export(root, "record");
         assert_eq!(
-            verify("active", &good)?,
-            json!({"branches":4,"covered_branches":1,"regions":8,"covered_regions":2})
+            verify("active", &good).ok(),
+            Some(json!({"branches":4,"covered_branches":1,"regions":8,"covered_regions":2}))
         );
         let mut mixed = good.clone();
         mixed["data"][0]["files"][1]["summary"]["branches"]["covered"] = json!(1);
@@ -151,6 +173,20 @@ exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
     // bytes before refusing the receipt. No archived executable is run.
     #[test]
     fn replay_rejects_changed_merged_profile_after_exact_diagnostic() -> Result<()> {
+        replay_cases(true, 0)
+    }
+
+    #[test]
+    fn replay_rechecks_saved_stage_output_even_if_the_merged_profile_matches() -> Result<()> {
+        replay_cases(false, 0)
+    }
+
+    #[test]
+    fn a_matching_first_export_does_not_excuse_a_changed_second_export() -> Result<()> {
+        replay_cases(false, 1)
+    }
+
+    fn replay_cases(changed_profile: bool, changed: usize) -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "derive-receipt")?;
         let root = tmp.path();
         let driver = fixture(root)?;
@@ -161,7 +197,7 @@ exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
             include_bytes!("../../../crates/weekend-db-macros/tests/ui/cases.rs"),
         )?;
         let dir = root.join("saved");
-        fs::create_dir_all(dir.join("ui00"))?;
+        fs::create_dir_all(&dir)?;
         fs::write(library(&dir), "not an executable")?;
         let version = "synthetic compiler\nhost: fixture";
         let rustc = root.join("bin/rustc");
@@ -220,20 +256,27 @@ exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
                 &format!("{error}\n{end}"),
             )?;
             stage(&format!("merge-{name}"), json!(["merge"]), "", "")?;
-            stage(&format!("export-{name}"), json!(["export"]), "", "")?;
-            if i == 0 {
+            let mapping = export(root, &derive.to_ascii_lowercase()).to_string();
+            let saved = if i < changed { mapping.as_str() } else { "" };
+            stage(&format!("export-{name}"), json!(["export"]), saved, "")?;
+            if i <= changed {
                 fs::write(
                     file,
                     format!("#[derive(weekend_db_macros::{derive})]\n{src}\n"),
                 )?;
+                fs::write(root.join("export"), mapping)?;
+                fs::create_dir(dir.join(&name))?;
+                fs::write(dir.join(&name).join("23.profraw"), "compiler bytes")?;
                 fs::write(
-                    root.join("export"),
-                    export(root, &derive.to_ascii_lowercase()).to_string(),
+                    dir.join(format!("{name}.profdata")),
+                    if i == changed && changed_profile {
+                        "different"
+                    } else {
+                        "merged"
+                    },
                 )?;
             }
         }
-        fs::write(dir.join("ui00/23.profraw"), "compiler bytes")?;
-        fs::write(dir.join("ui00.profdata"), "different")?;
         let original = json!({"passed":true,"cancelled":false,"dirty":false,"collection":true,"directory":dir,
             "source":"fixture","source_hashes":assurance::snapshot(root)?,"tools":tools,"llvm_diagnostics":[],
             "commands":commands,"report":{"library_sha256":sha(&library(&dir))?}});
@@ -249,8 +292,12 @@ exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
             },
         );
         assert_eq!(
-            result.unwrap_err().to_string(),
-            "changed ui00 merged profile"
+            result.err().map(|e| e.to_string()),
+            Some(if changed_profile {
+                format!("changed ui{changed:02} merged profile")
+            } else {
+                format!("changed export-ui{changed:02} result")
+            })
         );
         assert_eq!(fs::read_to_string(output.join("ui00.profdata"))?, "merged");
         let rejected: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;

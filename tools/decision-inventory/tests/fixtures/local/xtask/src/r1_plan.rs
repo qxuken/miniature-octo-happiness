@@ -109,4 +109,51 @@ mod tests_local {
         );
         Ok(())
     }
+
+    #[test]
+    fn full_plan_writes_each_platform_list_and_both_profiles() -> Result<()> {
+        let scratch = crate::support::Scratch::new(&std::env::temp_dir(), "plan-files")?;
+        let root = scratch.path();
+        let driver = Run::new(root.to_owned());
+        let file = |relative: &str, body: Value| -> Result<()> {
+            let file = root.join(relative);
+            fs::create_dir_all(file.parent().unwrap())?;
+            fs::write(file, body.to_string())?;
+            Ok(())
+        };
+        file(REGISTRY, json!({"cases":[{"name":"r1-coordinator-only"}]}))?;
+        file(LEDGER, json!({"controls":[],"reference_files":{}}))?;
+        let output = root.join("out");
+        let status = run(
+            &driver,
+            Options {
+                base: None,
+                output: output.clone(),
+            },
+        );
+        assert!(status.is_ok(), "{status:?}");
+        let names = fs::read_dir(&output)?
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect::<BTreeSet<_>>();
+        let hosts = ["ubuntu-latest", "macos-latest", "windows-latest"];
+        let mut expected = BTreeSet::from(["matrix.json".to_owned()]);
+        for host in hosts {
+            expected.insert(format!("{host}-0.txt"));
+        }
+        assert_eq!(names, expected);
+        let matrix: Value = serde_json::from_slice(&fs::read(output.join("matrix.json"))?)?;
+        let jobs = matrix["include"].as_array().unwrap();
+        assert_eq!(jobs.len(), 6);
+        for host in hosts {
+            let name = format!("{host}-0.txt");
+            assert_eq!(
+                fs::read_to_string(output.join(&name))?,
+                "r1-coordinator-only\n"
+            );
+            for profile in ["debug", "release"] {
+                assert!(jobs.contains(&json!({"os":host,"shard":0,"profile":profile,"list":name})));
+            }
+        }
+        Ok(())
+    }
 }

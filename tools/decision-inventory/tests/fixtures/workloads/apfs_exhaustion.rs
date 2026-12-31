@@ -25,11 +25,31 @@ fn call(
     _: bool,
 ) -> Result<Report> {
     let output = logs.parent().unwrap();
-    let phase = proof["failure_case"].as_str().unwrap();
+    let (phase, source, library) = if let Some(phase) = proof["failure_case"].as_str() {
+        (phase, "source".to_owned(), output.join("db.dylib"))
+    } else {
+        ensure!(proof["commands"].is_array());
+        (
+            "valid",
+            "a".repeat(40),
+            output.join("relocated-package/libweekend_db.dylib"),
+        )
+    };
     let dir = logs.join("volume/mount/data");
-    ensure!(logs == cwd && args[2] == dir.as_os_str() && args[3] == "source");
+    ensure!(logs == cwd && args[2] == dir.as_os_str() && args[3] == source.as_str());
+    let (action, mode) = match label {
+        "seed" => ("seed", None),
+        "exercise" => ("5", None),
+        "full" => ("full", Some("5")),
+        "retry" => ("recover", Some("5")),
+        _ => anyhow::bail!("unknown phase"),
+    };
+    assert_eq!(args[1], action);
+    assert_eq!(args.len(), 4 + usize::from(mode.is_some()));
+    assert_eq!(args.get(4).and_then(|s| s.to_str()), mode);
+    ensure!(phase != "launch", "fixture launch refused");
     let db = dir.join("database.wdb");
-    let mut loader = format!("dyld[2] > {}\n", output.join("db.dylib").display());
+    let mut loader = format!("dyld[2] > {}\n", library.display());
     let (pid, row) = match label {
         "seed" => {
             fs::write(&db, b"old")?;
@@ -89,7 +109,11 @@ fn call(
         logs.join(format!("{label}.stdout")),
         serde_json::to_vec(&row)?,
     )?;
-    fs::write(logs.join(format!("{label}.stderr")), loader)?;
+    if phase == "bad-stderr" {
+        fs::write(logs.join(format!("{label}.stderr")), [0xff])?;
+    } else {
+        fs::write(logs.join(format!("{label}.stderr")), loader)?;
+    }
     Ok(Report {
         pid: Some(pid),
         exit: Some(0),
@@ -125,7 +149,10 @@ mod tests_local {
             proof
         );
         if case == "ok" {
-            assert_eq!(fs::read(logs.join("database.wdb"))?, b"new");
+            assert_eq!(
+                fs::read(logs.join("database.wdb")).ok().as_deref(),
+                Some(b"new".as_slice())
+            );
         }
         Ok((outcome, proof))
     }
@@ -139,6 +166,36 @@ mod tests_local {
         assert_eq!(p["phases"]["retry"]["final"], 4);
         assert_eq!(p["phases"]["full"]["retained_revision"], 2);
         assert_eq!(p["verified"], true);
+        Ok(())
+    }
+    #[test]
+    fn offline_device_failure_before_the_seed_receipt_never_archives_a_result() -> Result<()> {
+        for case in ["launch", "bad-stderr"] {
+            let (result, p) = replay(case)?;
+            assert_eq!(p["verified"], false);
+            assert!(p.get("phases").is_none());
+            assert!(p.get("database_sha256").is_none());
+            assert_eq!(
+                p["simulation"],
+                json!(["create", "attach", "detach-attempt-1"])
+            );
+            if case == "launch" {
+                assert_eq!(
+                    result.err().map(|e| e.to_string()).as_deref(),
+                    Some("fixture launch refused")
+                );
+                assert_eq!(p["failure"], "fixture launch refused");
+            } else {
+                let error = result
+                    .err()
+                    .and_then(|e| e.downcast::<std::io::Error>().ok());
+                assert_eq!(
+                    error.as_ref().map(|e| e.kind()),
+                    Some(std::io::ErrorKind::InvalidData)
+                );
+                assert_eq!(p["failure"], error.unwrap().to_string());
+            }
+        }
         Ok(())
     }
     #[test]

@@ -3,6 +3,36 @@ mod tests_planning {
     use super::*;
     use crate::support::Scratch;
     #[test]
+    fn failed_cache_creation_never_falls_through_to_reuse() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "lease-create")?;
+        let root = tmp.path();
+        for fault in ["target", "active"] {
+            let result = cache::acquire(root, fault);
+            let kind = result
+                .err()
+                .and_then(|e| e.downcast::<std::io::Error>().ok())
+                .map(|e| e.kind());
+            assert_eq!(kind, Some(std::io::ErrorKind::PermissionDenied), "{fault}");
+            assert!(!root.join("target/debug/xtask-preview-v1/active").exists());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_missing_build_and_missing_stamp_permit_a_new_cache() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "lease-metadata")?;
+        let root = tmp.path();
+        for fault in ["device", "build", "ready"] {
+            assert!(matches!(cache::acquire(root, fault), Ok(None)), "{fault}");
+            assert!(!root.join("target/debug/xtask-preview-v1/active").exists());
+        }
+        let result = cache::acquire(root, "");
+        assert!(matches!(&result, Ok(Some(c)) if !c.reused()));
+        result?.unwrap().release()?;
+        Ok(())
+    }
+
+    #[test]
     fn cached_preview_refreshes_every_backdated_source() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "cached-sources")?;
         let root = tmp.path();
@@ -129,7 +159,18 @@ mod tests_planning {
         assert!(run(&runner, draft_options()).is_ok());
         fs::write(&draft, drafts.replace("line=3", "line=1")).unwrap();
         assert!(run(&runner, draft_options()).is_err());
-        assert_eq!(fs::read_to_string(src).unwrap(), source);
+        assert_eq!(fs::read_to_string(&src).unwrap(), source);
+        let both = || Options {
+            prefixes: vec!["memory-depth-".into()],
+            ..options(None)
+        };
+        fs::write(&src, format!("{source}self.max_depth > 64")).unwrap();
+        assert!(run(&runner, both()).is_ok());
+        fs::write(&src, source).unwrap();
+        assert_eq!(
+            run(&runner, both()).err().map(|e| e.to_string()).as_deref(),
+            Some("source expression changed for memory-depth-upper: expected 1, found 0")
+        );
         assert!(runner.commands.is_empty());
     }
     #[test]
@@ -273,5 +314,56 @@ mod tests_planning {
             );
         }
         Ok(())
+    }
+}
+
+// Inject exactly one filesystem result at the cache boundary. No mount,
+// permissions or global state changes are needed to model a different device.
+#[cfg(test)]
+mod cache {
+    use super::*;
+    use std::io;
+    use std::os::unix::fs::MetadataExt;
+
+    thread_local! {
+        static FAULT: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+    }
+    fn denied(path: &Path) -> bool {
+        let name = FAULT.get();
+        !name.is_empty() && path.file_name() == Some(std::ffi::OsStr::new(name))
+    }
+    pub(super) fn make(p: &Path) -> io::Result<()> {
+        if denied(p) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        fs::create_dir(p)
+    }
+    pub(super) struct Device(u64);
+    impl Device {
+        pub(super) fn dev(&self) -> u64 {
+            self.0
+        }
+    }
+    pub(super) fn meta(p: &Path) -> io::Result<Device> {
+        Ok(Device(
+            fs::metadata(p)?.dev() ^ u64::from(FAULT.get() == "device"),
+        ))
+    }
+    pub(super) fn stat(p: impl AsRef<Path>) -> io::Result<fs::Metadata> {
+        let path = p.as_ref();
+        if denied(path) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        fs::symlink_metadata(path)
+    }
+    pub(super) fn acquire(root: &Path, fault: &'static str) -> Result<Option<Cache>> {
+        struct Restore(&'static str);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                FAULT.set(self.0);
+            }
+        }
+        let _guard = Restore(FAULT.replace(fault));
+        Cache::acquire(root, root)
     }
 }

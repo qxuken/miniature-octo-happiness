@@ -1,3 +1,15 @@
+// Capture only the serialized return value in the disposable checkout.
+#[cfg(all(test, unix))]
+thread_local! {
+    static PRINTED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+#[cfg(all(test, unix))]
+fn logged(report: &serde_json::Value) -> serde_json::Result<String> {
+    let output = serde_json::to_string_pretty(report)?;
+    PRINTED.set(output.clone());
+    Ok(output)
+}
+
 #[cfg(all(test, unix))]
 mod tests_planning {
     use super::*;
@@ -50,6 +62,54 @@ mod tests_planning {
         )
         .unwrap();
         git(root, &["rev-parse", "HEAD"]).unwrap().trim().to_owned()
+    }
+
+    #[test]
+    fn every_selected_name_and_binding_is_validated() {
+        let mut cases = Registry {
+            cases: vec![json!({"name":"a"}), json!({"name":"b"})],
+        };
+        let mut ledger = Ledger {
+            native_macos_on_diff: true,
+            reference_files: BTreeMap::new(),
+            controls: vec![
+                json!({"name":"first","mutations":["a"]}),
+                json!({"name":"second","mutations":["b"]}),
+            ],
+        };
+        assert!(validate(&cases, &ledger).is_ok());
+        ledger.controls[1]["mutations"] = json!(["other"]);
+        assert_eq!(
+            validate(&cases, &ledger)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("unknown or missing case binding")
+        );
+        cases.cases[1]["name"] = json!("bad name");
+        assert_eq!(
+            validate(&cases, &ledger)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("invalid case name")
+        );
+    }
+
+    #[test]
+    fn a_symbolic_base_cannot_substitute_for_an_immutable_revision() {
+        let tmp = Scratch::new(&std::env::temp_dir(), "plan-base").unwrap();
+        let root = tmp.path().join("tree");
+        let revision = tree(&root, false);
+        let candidate = Candidate {
+            revision,
+            base: Some("HEAD".into()),
+        };
+        let rejected = plan_for(&root, &candidate, true);
+        assert_eq!(
+            rejected.err().map(|e| e.to_string()).as_deref(),
+            Some("expected a full lowercase commit ID")
+        );
     }
 
     #[test]
@@ -139,9 +199,10 @@ mod tests_planning {
         let sha = digest(&files[MANIFEST]);
         let input = tmp.path().join("inputs");
         let out = tmp.path().join("out");
-        for dir in ["unix", "coordinator", "coverage"] {
+        for dir in ["unix/mac/receipts", "coordinator", "coverage"] {
             fs::create_dir_all(input.join(dir)).unwrap();
         }
+        fs::write(input.join("unix/mac/audited.json"), "{}").unwrap();
         let pins=json!({"revision":revision,"plan_sha256":sha,"receipts":{
         "mac":"m","windows_debug":"d","windows_release":"r","coverage_linux":"l","coverage_mac":"c"
     }}).to_string();
@@ -172,7 +233,8 @@ mod tests_planning {
         assert_eq!(replay["revision"], revision);
         assert_eq!(replay["complete"], false);
         assert_eq!(replay["missing"], json!(["linux", "publication"]));
-        for key in ["coordinator", "mac", "coverage"] {
+        assert_eq!(replay["rejected"]["mac"], "mac audit pin mismatch");
+        for key in ["coordinator", "coverage"] {
             assert!(replay["rejected"][key].is_string());
         }
         assert_eq!(replay["mutation_jobs"], 6);
@@ -236,5 +298,41 @@ mod tests_planning {
             assert_eq!(report["passed"], false);
             assert!(report["replay"].is_null());
         }
+    }
+
+    #[test]
+    fn pin_hosted_requires_a_readable_matching_download_plan_before_publication() {
+        let temp = Scratch::new(&std::env::temp_dir(), "pin-hosted").unwrap();
+        let root = temp.path();
+        let run = Run::new(root.to_owned());
+        let input = root.join("input");
+        let downloads = root.join("downloads.json");
+        fs::create_dir_all(input.join("job")).unwrap();
+        fs::write(input.join("job/report"), b"data").unwrap();
+        let invoke = |pin: String| {
+            Command::PinHosted {
+                downloads: downloads.clone(),
+                downloads_sha256: pin,
+                input: input.clone(),
+            }
+            .run(&run)
+        };
+        let plan = br#"{"jobs":{"job":{"state":"download"}}}"#;
+        assert!(invoke(digest(plan)).is_err());
+        fs::write(&downloads, plan).unwrap();
+        assert_eq!(
+            invoke("0".repeat(64))
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("download plan pin mismatch")
+        );
+        assert!(!input.join("pins.json").exists());
+        assert!(invoke(digest(plan)).is_ok());
+        let expected = digest(format!("{}  report\n", digest(b"data")).as_bytes());
+        assert_eq!(
+            crate::delivery::read_json(&input.join("pins.json")).ok(),
+            Some(json!({"job":expected}))
+        );
     }
 }

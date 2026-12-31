@@ -131,6 +131,13 @@ mod tests_artifacts {
                     ensure!(Path::new(object).is_file(), "missing compiler output");
                     ensure!(Path::new(dest).starts_with(&self.output));
                     fs::write(dest, "C archive")?;
+                    if self.output.ends_with("changed") {
+                        let archive = self.run.root.join(format!(
+                            "vendor/wgpu/lib/wgpu-macos-{}-release/lib/libwgpu_native.a",
+                            std::env::consts::ARCH
+                        ));
+                        fs::write(archive, "updated fixture")?;
+                    }
                 }
                 [
                     "cargo",
@@ -207,6 +214,17 @@ mod tests_artifacts {
     #[cfg(target_os = "macos")]
     #[test]
     fn archive_bound_matrix_checks_every_odin_and_wgpu_outcome() -> Result<()> {
+        matrix(false)
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn final_archive_check_rejects_drift_after_a_complete_matrix() -> Result<()> {
+        matrix(true)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn matrix(change: bool) -> Result<()> {
         let temp = Scratch::new(&std::env::temp_dir(), "matrix")?;
         let root = temp.path();
         let driver = fixture(root)?;
@@ -231,7 +249,13 @@ mod tests_artifacts {
             fs::write(file, contents)?;
         }
         for skip_wgpu in [false, true] {
-            let output = root.join(if skip_wgpu { "plain" } else { "integrated" });
+            let output = root.join(if change {
+                "changed"
+            } else if skip_wgpu {
+                "plain"
+            } else {
+                "integrated"
+            });
             SCRIPT.set(true);
             let result = run(
                 &driver,
@@ -242,7 +266,18 @@ mod tests_artifacts {
                 },
             );
             SCRIPT.set(false);
-            assert!(result.is_ok(), "{result:?}");
+            if change {
+                assert_eq!(
+                    result.err().map(|e| e.to_string()).as_deref(),
+                    Some("wgpu archive changed")
+                );
+                let proof: serde_json::Value =
+                    serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+                assert_eq!(proof["passed"], false);
+                assert_eq!(proof["results"].as_array().unwrap().len(), 29);
+                return Ok(());
+            }
+            assert_eq!(result.err().map(|error| format!("{error:#}")), None);
             let proof: serde_json::Value =
                 serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
             assert_eq!(proof["passed"], true);
@@ -290,6 +325,21 @@ mod tests_artifacts {
             assert_eq!(builds[0]["argv"].as_array().unwrap().len(), 6);
             assert_eq!(builds[1]["argv"][6], "--release");
         }
+        fs::remove_file(root.join("bin/ar"))?;
+        let output = root.join("without-ar");
+        let rejected = run(
+            &driver,
+            Options {
+                skip_odin: true,
+                skip_wgpu: true,
+                output: output.clone(),
+            },
+        );
+        assert_eq!(
+            rejected.err().map(|e| e.to_string()).as_deref(),
+            Some("missing tool ar; select only applicable explicit skips")
+        );
+        assert!(!output.exists());
         Ok(())
     }
     #[test]
@@ -350,6 +400,21 @@ exec /bin/cp "$FIXTURE/bin/ok" "$2""#,
     #[test]
     #[cfg(target_os = "macos")]
     fn offline_tool_selection_preserves_the_archive_before_a_failed_build() -> Result<()> {
+        check_arch(std::env::consts::ARCH)
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn offline_tool_selection_uses_the_other_architecture_archive() -> Result<()> {
+        let arm = !cfg!(target_arch = "aarch64");
+        let old = ARM.replace(arm);
+        let result = check_arch(if arm { "aarch64" } else { "x86_64" });
+        ARM.set(old);
+        result
+    }
+
+    #[cfg(target_os = "macos")]
+    fn check_arch(arch: &str) -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "probe-selection")?;
         let root = tmp.path();
         let driver = fixture(root)?;
@@ -368,7 +433,6 @@ rcs) test -f "$3"; echo fixture-stop >&2; exit 7 ;;
 esac"#,
             )?;
         }
-        let arch = std::env::consts::ARCH;
         let archive = root.join(format!(
             "vendor/wgpu/lib/wgpu-macos-{arch}-release/lib/libwgpu_native.a"
         ));
@@ -482,4 +546,13 @@ esac"#,
         assert_eq!(c.evidence["results"].as_array().unwrap().len(), 2);
         Ok(())
     }
+}
+
+#[cfg(all(test, unix))]
+thread_local! {
+    static ARM: std::cell::Cell<bool> = const { std::cell::Cell::new(cfg!(target_arch = "aarch64")) };
+}
+#[cfg(all(test, unix))]
+fn arm64() -> bool {
+    ARM.get()
 }

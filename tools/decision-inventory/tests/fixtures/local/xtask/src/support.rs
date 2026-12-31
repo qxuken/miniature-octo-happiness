@@ -1,6 +1,41 @@
+// Keep the warning visible and let a test inspect just this thread's last
+// failure without redirecting process-wide stderr.
+#[cfg(all(test, unix))]
+thread_local! {
+    static RETIREMENT_WARNING: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+#[cfg(all(test, unix))]
+fn report_retirement(path: &Path, error: &anyhow::Error) {
+    let warning = format!("xtask: could not retire {}: {error}", path.display());
+    eprintln!("{warning}");
+    RETIREMENT_WARNING.set(Some(warning));
+}
+
 #[cfg(all(test, unix))]
 mod tests_local {
     use super::*;
+
+    #[test]
+    fn windows_controller_capture_validates_the_command_before_private_execution() -> Result<()> {
+        let dir = Scratch::new(&env::temp_dir(), "capture-script")?;
+        let mut context = Run::new(dir.path().to_owned());
+        context.env.clear();
+        windows_controller(|| {
+            assert_eq!(
+                context.capture_private(&[]).unwrap_err().to_string(),
+                "empty command"
+            );
+            assert!(context.commands.is_empty());
+            assert_eq!(
+                context.capture_private(&cmd(["ok"])).ok().as_deref(),
+                Some(&b"sample"[..])
+            );
+            assert_eq!(context.commands, vec![serde_json::json!(["ok"])]);
+        });
+        assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+        Ok(())
+    }
+
     #[test]
     fn active_scratch_retires_on_drop_but_explicit_keep_preserves_it() -> Result<()> {
         let owner = Scratch::new(&env::temp_dir(), "owner")?;
@@ -13,9 +48,16 @@ mod tests_local {
             drop(tmp);
             assert_eq!(path.exists(), keep);
         }
+        assert_eq!(RETIREMENT_WARNING.take(), None);
         let invalid = Scratch::new(owner.path(), "already-retired")?;
         fs::remove_dir(invalid.path())?;
+        let error = fs::metadata(invalid.path()).unwrap_err();
+        let expected = format!(
+            "xtask: could not retire {}: {error}",
+            invalid.path().display()
+        );
         drop(invalid);
+        assert_eq!(RETIREMENT_WARNING.take(), Some(expected));
         Ok(())
     }
 
@@ -24,16 +66,18 @@ mod tests_local {
         let tmp = Scratch::new(&env::temp_dir(), "fallback").unwrap();
         let mut run = Run::new(tmp.path().to_owned());
         run.log_dir = Some(tmp.path().to_owned());
-        for mode in ["done", "refused", "late"] {
+        for mode in ["done", "refused", "late", "pending"] {
             let (result, events) = shot::capture(&mut run, mode);
-            assert_eq!(result.is_ok(), mode == "done");
+            assert_eq!(result.is_ok(), matches!(mode, "done" | "pending"));
             if mode == "late" {
                 assert_eq!(events, ["start", "poll", "kill", "wait"]);
+            } else if mode == "pending" {
+                assert_eq!(events, ["start", "poll", "poll"]);
             } else {
                 assert_eq!(events, ["start", "poll"]);
             }
         }
-        assert_eq!(run.commands.len(), 3);
+        assert_eq!(run.commands.len(), 4);
         assert_eq!(fs::read(tmp.path().join("checks.log")).ok(), Some(vec![]));
     }
     #[test]
@@ -183,6 +227,8 @@ mod shot {
             });
             assert!(polls <= 3, "unbounded poll");
             Ok(match self.0 {
+                "pending" if polls == 2 => None,
+                "pending" => Some(ExitStatus::from_raw(0)),
                 "late" => None,
                 "refused" => Some(ExitStatus::from_raw(256)),
                 "done" => Some(ExitStatus::from_raw(0)),
@@ -203,8 +249,37 @@ mod shot {
         mode: &'static str,
     ) -> (Result<String>, Vec<&'static str>) {
         assert!(PLAN.replace(Some(mode)).is_none());
-        let result = run.bounded_capture(&cmd(["fixture-tool", mode]), 1.);
+        let result = run.bounded_capture(
+            &cmd(["fixture-tool", mode]),
+            if mode == "pending" { 3. } else { 1. },
+        );
         PLAN.take();
         (result, LOG.take())
     }
+}
+
+// This switch belongs to private transcripts, independent of the compile
+// target and the platform advertised by an individual command plan.
+#[cfg(all(test, unix))]
+thread_local! {
+    static WINDOWS_CONTROLLER: std::cell::Cell<bool> = const {std::cell::Cell::new(false)};
+}
+#[cfg(all(test, unix))]
+pub(crate) fn win() -> bool {
+    WINDOWS_CONTROLLER.get()
+}
+#[cfg(all(test, unix))]
+pub(crate) fn windows_controller<T>(f: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            WINDOWS_CONTROLLER.set(self.0);
+        }
+    }
+    let _restore = Restore(WINDOWS_CONTROLLER.replace(true));
+    f()
+}
+#[cfg(all(test, unix))]
+fn deadline() -> Option<std::time::Instant> {
+    None
 }

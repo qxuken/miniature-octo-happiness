@@ -306,7 +306,9 @@ mod tests_local {
 
     fn pair(path: &str) -> Result<(u64, u64)> {
         let bytes = fs::read_to_string(path)?;
-        let (a, b) = bytes.split_once(' ').unwrap();
+        let (a, b) = bytes
+            .split_once(' ')
+            .ok_or_else(|| anyhow::anyhow!("invalid simulated journal"))?;
         Ok((a.parse()?, b.parse()?))
     }
 
@@ -451,6 +453,26 @@ mod tests_local {
                 observed == expected,
                 "{label}: expected {expected}, observed {observed}"
             );
+            // Inject drift after the final read-only operation for the member
+            // in question, using only the disposable transcript's files.
+            if matches!(label, "handoff-local-ack-1" | "handoff-offline-ack-1") {
+                let marker = fs::read_to_string(self.run.root.join("offline-drill.fixture"))?;
+                let file = match (label, marker.as_str()) {
+                    ("handoff-local-ack-1", "restored") => Some("handoff-restored-0.wdb"),
+                    ("handoff-offline-ack-1", "stale") => Some("handoff-stale-backup.wdb"),
+                    ("handoff-offline-ack-1", "binary") => Some("binaries/admin"),
+                    ("handoff-local-ack-1", "second-restored") => Some("handoff-restored-1023.wdb"),
+                    ("handoff-offline-ack-1", "second-binary") => Some("binaries/coordinator"),
+                    ("handoff-offline-ack-1", "second-stale") => {
+                        Some("handoff-stale-journal-backup.wdb")
+                    }
+                    ("handoff-offline-ack-1", "original-journal") => Some("handoff-journal-0.wdb"),
+                    _ => None,
+                };
+                if let Some(file) = file {
+                    fs::write(self.output.join(file), "changed")?;
+                }
+            }
             fs::write(self.output.join(stderr_name(label)), &error)?;
             fs::write(self.output.join(format!("{label}.stdout.log")), &reply)?;
             Ok(reply)
@@ -459,6 +481,31 @@ mod tests_local {
 
     #[test]
     fn offline_combined_drill_keeps_receipts_and_retires_temporary_files() -> Result<()> {
+        drill("transcript")
+    }
+    #[test]
+    fn offline_handoff_rechecks_the_other_slot_and_selected_executable() -> Result<()> {
+        drill("transcript")?;
+        for marker in [
+            "second-binary",
+            "second-restored",
+            "second-stale",
+            "original-journal",
+        ] {
+            drill(marker)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_drill_rejects_modified_backup_journal_and_executable() -> Result<()> {
+        for marker in ["stale", "restored", "binary"] {
+            drill(marker)?;
+        }
+        Ok(())
+    }
+
+    fn drill(marker: &str) -> Result<()> {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "incident-check")?;
         let root = tmp.path();
         let context = crate::serialization_scale::offline_tools::setup(
@@ -471,7 +518,7 @@ mkdir -p "$2/debug"
 echo inert > "$2/debug/incident-recovery-consumer"
 "#,
         );
-        fs::write(root.join("offline-drill.fixture"), "transcript")?;
+        fs::write(root.join("offline-drill.fixture"), marker)?;
         fs::create_dir_all(root.join("tests/fixtures"))?;
         fs::write(root.join("tests/fixtures/logical-v1.bin"), FIXTURE)?;
         fs::create_dir_all(root.join("tools/incident-recovery"))?;
@@ -490,7 +537,39 @@ echo inert > "$2/debug/incident-recovery-consumer"
                 artifact_source: "1".repeat(40),
             },
         );
-        assert!(result.is_ok(), "{result:#?}");
+        if marker != "transcript" {
+            let reason = match marker {
+                "stale" => format!(
+                    "preserved bytes changed: {}",
+                    output.join("handoff-stale-backup.wdb").display()
+                ),
+                "restored" => format!(
+                    "preserved bytes changed: {}",
+                    output.join("handoff-restored-0.wdb").display()
+                ),
+                "binary" | "second-binary" => {
+                    "incident executable changed during qualification".to_owned()
+                }
+                "second-restored" | "second-stale" | "original-journal" => {
+                    let expected = match marker {
+                        "second-restored" => "handoff-restored-1023.wdb",
+                        "second-stale" => "handoff-stale-journal-backup.wdb",
+                        _ => "handoff-journal-0.wdb",
+                    };
+                    format!(
+                        "preserved bytes changed: {}",
+                        output.join(expected).display()
+                    )
+                }
+                _ => unreachable!(),
+            };
+            assert_eq!(result.err().map(|e| e.to_string()), Some(reason.clone()));
+            let evidence = crate::delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(evidence["passed"], false);
+            assert_eq!(evidence["error"], reason);
+            return Ok(());
+        }
+        assert_eq!(result.as_ref().err().map(ToString::to_string), None);
         let evidence = crate::delivery::read_json(&output.join("evidence.json"))?;
         assert_eq!(evidence["passed"], true);
         assert_eq!(evidence["selected_binaries_unchanged"], true);
@@ -503,6 +582,32 @@ echo inert > "$2/debug/incident-recovery-consumer"
             evidence["coordinator_handoff"]["offline_local_acknowledgments"],
             json!([6, 7])
         );
+        for (i, slot) in [0, 1023].into_iter().enumerate() {
+            for (label, expected) in [
+                ("write", format!("committed {}", 4 + i)),
+                ("status", format!("{slot} {}", 4 + i)),
+                ("checkpoint", "aligned 5 77".to_owned()),
+                ("restored-status", format!("{slot} {}", 4 + i)),
+                ("restored-check", "aligned 5 77".to_owned()),
+                ("local-ack", format!("committed {}", 4 + i)),
+                ("final-check", "aligned 7 111".to_owned()),
+                ("offline-ack", format!("committed {}", 6 + i)),
+            ] {
+                let log = output.join(format!("handoff-{label}-{i}.stdout.log"));
+                assert_eq!(fs::read_to_string(&log).ok(), Some(expected), "{log:?}");
+            }
+            for (label, expected) in [
+                ("stale-check", "behind 3 0"),
+                ("old-credential", "Unauthorized"),
+            ] {
+                let log = output.join(format!("handoff-{label}-{i}.stderr.log"));
+                assert_eq!(
+                    fs::read_to_string(&log).ok().as_deref(),
+                    Some(expected),
+                    "{log:?}"
+                );
+            }
+        }
         assert_eq!(fs::read(output.join("handoff-restored.wdb"))?, b"7 111");
         assert_eq!(fs::read(output.join("coordinator-restored.wdb"))?, b"5 99");
         for name in [
@@ -513,11 +618,43 @@ echo inert > "$2/debug/incident-recovery-consumer"
             assert!(!output.join(name).try_exists()?);
         }
         for name in ["admin", "coordinator", "consumer"] {
-            assert_eq!(
-                evidence[name]["sha256"],
-                sha(&output.join("binaries").join(name))?
-            );
+            let copy = output.join("binaries").join(name);
+            assert!(copy.is_file());
+            assert_eq!(evidence[name]["sha256"], sha(&copy)?);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn windows_controller_requires_the_scratch_source_to_be_read_only() -> Result<()> {
+        let dir = crate::support::Scratch::new(&std::env::temp_dir(), "source-attribute")?;
+        let file = dir.path().join("original");
+        crate::support::windows_controller(|| -> Result<()> {
+            let missing = protect_source(&file)
+                .err()
+                .and_then(|e| e.downcast::<std::io::Error>().ok())
+                .map(|e| e.kind());
+            assert_eq!(missing, Some(std::io::ErrorKind::NotFound));
+            fs::write(&file, b"original")?;
+            assert!(!fs::metadata(&file)?.permissions().readonly());
+            assert!(protect_source(&file).is_ok());
+            assert!(fs::metadata(&file)?.permissions().readonly());
+            assert_eq!(fs::read(&file)?, b"original");
+            Ok(())
+        })
+    }
+}
+
+#[cfg(all(test, unix))]
+use crate::support::win;
+
+// Do not depend on the test user's permission overrides. The Windows open
+// transcript denies writes only after the real scratch file is read-only.
+#[cfg(all(test, unix))]
+fn open_for_write(file: &Path) -> std::io::Result<()> {
+    if fs::metadata(file)?.permissions().readonly() {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    } else {
         Ok(())
     }
 }

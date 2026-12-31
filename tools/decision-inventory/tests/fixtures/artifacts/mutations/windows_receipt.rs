@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests_artifacts {
+pub(crate) mod tests_artifacts {
     use super::*;
     use crate::support::Scratch;
 
@@ -20,7 +20,7 @@ mod tests_artifacts {
         )?;
         fs::write(src.join("src/storage/logical/stream.rs"), original)?;
         let manifest = json!({"revision":"abc","tree":"def","r1":{"windows_publication":{"required":true,"cases":names,"profiles":["debug","release"]}}});
-        let pin = write_transcript(&src, &dir, registry, &data, original, None)?;
+        let pin = write_transcript(&src, &dir, registry, &data, original, None, ["abc", "def"])?;
         let replay = || publication(&src, &manifest, &dir, &pin);
         let report = replay();
         assert!(
@@ -50,6 +50,7 @@ mod tests_artifacts {
         data: &Inventory,
         original: &str,
         profile: Option<&str>,
+        [revision, tree]: [&str; 2],
     ) -> Result<String> {
         fs::create_dir_all(dir.join("binaries"))?;
         fs::create_dir_all(dir.join("patches"))?;
@@ -85,8 +86,8 @@ mod tests_artifacts {
                  "report":{"exit":if mutant{101}else{0},"cleanup_verified":true,"failure":null,"timed_out":false,"stopped":false,"output_exceeded":false,"pid":7,"creation_time_100ns":1,"seconds":0.2}}));
             Ok(())
         };
-        log("git-head", "git rev-parse HEAD", root, "abc", false)?;
-        log("git-tree", "git rev-parse HEAD^{tree}", root, "def", false)?;
+        log("git-head", "git rev-parse HEAD", root, revision, false)?;
+        log("git-tree", "git rev-parse HEAD^{tree}", root, tree, false)?;
         log(
             "git-parents",
             "git show -s --format=%P HEAD",
@@ -179,8 +180,8 @@ mod tests_artifacts {
             }
         }
         log("git-files-after", FILES, root, files, false)?;
-        log("git-head-after", HEAD, root, "abc", false)?;
-        let mut evidence = json!({"passed":true,"native_windows_verified":true,"restored":true,"source_unchanged":true,"source":"abc","tree":"def","parents":"xyz","profiles":profiles,"selected":names,"dirty_status":"","copied_source_sha256":inventory,"fixture_sha256":digest(registry.as_bytes()),
+        log("git-head-after", HEAD, root, revision, false)?;
+        let mut evidence = json!({"passed":true,"native_windows_verified":true,"restored":true,"source_unchanged":true,"source":revision,"tree":tree,"parents":"xyz","profiles":profiles,"selected":names,"dirty_status":"","copied_source_sha256":inventory,"fixture_sha256":digest(registry.as_bytes()),
             "fixture_provenance":{"source_commit":data.source_commit,"source_sha256":data.source_sha256},
             "controlled_environment":{"CARGO_BUILD_TARGET":"removed for test commands","CARGO_ENCODED_RUSTDOCFLAGS":"","CARGO_ENCODED_RUSTFLAGS":"","CARGO_INCREMENTAL":"0","CARGO_TERM_COLOR":"never"},
             "runner_sha256":digest(b"runner"),"rustc":version("rustc"),"cargo":version("cargo"),"commands":commands,"results":results});
@@ -207,15 +208,8 @@ mod tests_artifacts {
             src.join("apps/write-coordinator/src/native/protocol.rs"),
             original,
         )?;
-        let mut data = windows::coordinator_cases()?;
-        data.cases.retain(|case| {
-            matches!(
-                case.name.as_str(),
-                "r1-coordinator-auth-length" | "r1-coordinator-auth-value"
-            )
-        });
-        assert_eq!(data.cases.len(), 2);
-        let registry=json!({"source_sha256":data.source_sha256,"source_commit":data.source_commit,"cases":data.cases}).to_string();
+        let registry = coordinator_registry()?;
+        let data = parse_inventory(&registry)?;
         fs::write(src.join("xtask/tests/mutations.json"), &registry)?;
         fs::write(
             src.join("xtask/tests/coordinator-windows-oracle.json"),
@@ -232,6 +226,7 @@ mod tests_artifacts {
                 &data,
                 original,
                 Some(profile),
+                ["abc", "def"],
             )?;
             fs::write(dir.join("selected.txt"), list)?;
             Ok(pin)
@@ -259,6 +254,101 @@ mod tests_artifacts {
         );
         fs::remove_file(clean)?;
         assert!(replay(list).is_err_and(|e| e.to_string() == "unexpected receipt file count"));
+
+        // A registry matching its updated digest still needs both reviewed patches.
+        let mut altered: Value = serde_json::from_str(&registry)?;
+        altered["cases"][1]["new"] = json!("unreviewed");
+        let changed = altered.to_string();
+        fs::write(src.join("xtask/tests/mutations.json"), &changed)?;
+        let mut rebound = manifest.clone();
+        rebound["r1"]["registry_sha256"] = json!(digest(changed.as_bytes()));
+        let rejected = verify(&src, &rebound, list, &input, [&debug, &release]);
+        assert_eq!(
+            rejected.err().map(|e| e.to_string()).as_deref(),
+            Some("unreviewed Windows case")
+        );
         Ok(())
+    }
+
+    fn coordinator_registry() -> Result<String> {
+        let mut data = windows::coordinator_cases()?;
+        data.cases.retain(|case| {
+            matches!(
+                case.name.as_str(),
+                "r1-coordinator-auth-length" | "r1-coordinator-auth-value"
+            )
+        });
+        assert_eq!(data.cases.len(), 2);
+        Ok(json!({"source_sha256":data.source_sha256,"source_commit":data.source_commit,"cases":data.cases}).to_string())
+    }
+
+    pub(crate) fn windows_sources(src: &Path) -> Result<()> {
+        for (name, text) in [
+            (
+                "xtask/tests/mutations.json",
+                coordinator_registry()?.as_str(),
+            ),
+            (
+                "xtask/tests/coordinator-windows-oracle.json",
+                windows::COORDINATOR_ORACLE,
+            ),
+            (
+                "xtask/tests/mutations-windows-logical.json",
+                windows::PUBLICATION_CASES,
+            ),
+            (
+                "src/storage/logical/stream.rs",
+                include_str!("../../../src/storage/logical/stream.rs"),
+            ),
+            (
+                "apps/write-coordinator/src/native/protocol.rs",
+                include_str!("../../../apps/write-coordinator/src/native/protocol.rs"),
+            ),
+        ] {
+            let path = src.join(name);
+            fs::create_dir_all(path.parent().unwrap())?;
+            fs::write(path, text)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn windows_archives(
+        src: &Path,
+        root: &Path,
+        identity: [&str; 2],
+    ) -> Result<[String; 3]> {
+        let publication = windows::PUBLICATION_CASES;
+        let data = parse_inventory(publication)?;
+        let pin = write_transcript(
+            src,
+            &root.join("publication"),
+            publication,
+            &data,
+            &fs::read_to_string(src.join("src/storage/logical/stream.rs"))?,
+            None,
+            identity,
+        )?;
+        let registry = coordinator_registry()?;
+        let data = parse_inventory(&registry)?;
+        let original =
+            fs::read_to_string(src.join("apps/write-coordinator/src/native/protocol.rs"))?;
+        let write = |profile: &str| -> Result<String> {
+            let dir = root.join("coordinator").join(profile);
+            let hash = write_transcript(
+                src,
+                &dir.join("mutations"),
+                &registry,
+                &data,
+                &original,
+                Some(profile),
+                identity,
+            )?;
+            fs::write(
+                dir.join("selected.txt"),
+                "r1-coordinator-auth-length\nr1-coordinator-auth-value\n",
+            )?;
+            Ok(hash)
+        };
+        Ok([write("debug")?, write("release")?, pin])
     }
 }

@@ -182,6 +182,9 @@ esac"#,
         driver.env.insert(path("HOME"), path(root));
         driver.env.insert(path("LIBRARY"), path(library));
         driver.env.insert(path("MODE"), path(mode));
+        if mode == "isolated" {
+            crate::rust_source::tests_artifacts::container_transcript(&mut driver)?;
+        }
 
         let header = "uint32_t wdb_demo(void);";
         for name in [
@@ -322,6 +325,7 @@ printf '%s' "${2##*/}"
 : > after
 case "$MODE" in
 bytes) printf changed > Cargo.lock ;;
+source-drift) printf '\n# changed' >> Cargo.toml ;;
 config) /bin/mkdir -p .cargo; printf config > .cargo/config.toml ;;
 esac"#,
             )?;
@@ -334,20 +338,41 @@ esac"#,
                 odin,
                 source,
                 dirty: false,
-                isolated: false,
-                image: "unused".into(),
+                isolated: mode == "isolated",
+                image: "fixture-image".into(),
             },
         );
         let record: Value = serde_json::from_slice(&fs::read(output.join("manifest.json"))?)?;
-        if matches!(mode, "bytes" | "revision" | "config") {
+        if mode == "source-drift" {
+            assert_eq!(
+                result.err().map(|e| e.to_string()).as_deref(),
+                Some("delivered source differs from initial input: Cargo.toml")
+            );
+        } else if matches!(mode, "bytes" | "revision" | "config") {
             assert_eq!(
                 result.unwrap_err().to_string(),
                 "source or build configuration changed during packaging"
             );
         } else {
-            assert!(result.is_ok(), "{result:#?}");
+            assert_eq!(result.err().map(|e| format!("{e:#}")), None);
         }
         Ok(record)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn isolated_source_request_requires_the_recorded_image_and_retired_container() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "pkg-source-isolated")?;
+        let root = dunce::canonicalize(tmp.path())?;
+        let receipt = package_receipt(&root, "isolated", true, true)?;
+        assert_eq!(receipt["requested_profiles"]["rust_source_isolated"], true);
+        assert_eq!(receipt["rust_source"]["linux_isolation_verified"], true);
+        assert_eq!(receipt["rust_source"]["owned_container_absent"], true);
+        assert_eq!(
+            fs::read(root.join("created"))?,
+            fs::read(root.join("retired"))?
+        );
+        Ok(())
     }
 
     #[cfg(unix)]
@@ -394,6 +419,20 @@ esac"#,
         assert_eq!(checks[0][1], json!(root.join("out").join(lib)));
         assert_ne!(checks[1][1], checks[0][1]);
         assert!(!Path::new(text(&checks[1][1])?).exists());
+
+        let changed = Scratch::new(&std::env::temp_dir(), "pkg-source-drift")?;
+        let rejected = package_receipt(
+            &dunce::canonicalize(changed.path())?,
+            "source-drift",
+            true,
+            true,
+        )?;
+        assert_eq!(rejected["verified"], false);
+        assert_eq!(rejected["candidate_eligible"], false);
+        assert_eq!(
+            rejected["failure"],
+            "delivered source differs from initial input: Cargo.toml"
+        );
         Ok(())
     }
 
@@ -465,8 +504,17 @@ impl FixtureTask for Run {
             "unexpected smoke arguments"
         );
         let lib = Path::new(&args[1]);
+        let library = if self
+            .env
+            .get(std::ffi::OsStr::new("MODE"))
+            .is_some_and(|m| m == "windows-dependencies")
+        {
+            "weekend_db.dll"
+        } else {
+            Platform::host()?.library()
+        };
         ensure!(
-            lib.file_name() == Some(std::ffi::OsStr::new(Platform::host()?.library()))
+            lib.file_name() == Some(std::ffi::OsStr::new(library))
                 && lib.parent() == self.log_dir.as_deref()
                 && fs::read(lib)? == b"inert",
             "unexpected smoke input"

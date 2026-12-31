@@ -1,6 +1,61 @@
 #[cfg(test)]
 mod tests_workloads {
     use super::*;
+
+    #[test]
+    fn empty_helper_report_cannot_substitute_for_a_completed_test() {
+        let empty = "running 0 tests\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+        assert_eq!(
+            validate_with_filtered(empty, &BTreeSet::new(), &[], 0)
+                .err()
+                .map(|error| error.to_string())
+                .as_deref(),
+            Some("no helper test passed")
+        );
+        let complete = "running 1 test\ntest smoke ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+        let observed =
+            validate_with_filtered(complete, &BTreeSet::from(["smoke".to_owned()]), &[], 0);
+        assert_eq!(
+            observed.ok(),
+            Some(json!({"discovered":["smoke"],"observed":{"smoke":false},
+                "tests":1,"passed":1,"skipped":[]}))
+        );
+    }
+
+    #[test]
+    fn optimized_helper_artifacts_require_a_release_selection() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "helper-optimized")?;
+        let root = tmp.path();
+        let suite = &XTASK[0];
+        let source = root.join(suite.source);
+        let manifest = root.join("xtask/Cargo.toml");
+        let target = root.join("build");
+        let binary = target.join(suite.name);
+        fs::create_dir_all(source.parent().unwrap())?;
+        fs::create_dir(&target)?;
+        fs::write(&source, "helper")?;
+        fs::write(&manifest, "fixture")?;
+        fs::write(&binary, "fixture")?;
+        let record=json!({"reason":"compiler-artifact","profile":{"test":true,"opt_level":"3","debug_assertions":false,"overflow_checks":false,"debuginfo":0},
+            "target":{"src_path":source,"name":suite.name},"executable":binary,"manifest_path":manifest}).to_string();
+        let inspect = |profile| {
+            discover(
+                &record,
+                root,
+                &manifest,
+                &target,
+                std::slice::from_ref(suite),
+                profile,
+            )
+        };
+        assert_eq!(
+            inspect("release").ok(),
+            Some(BTreeMap::from([(suite.name, binary)]))
+        );
+        assert!(inspect("debug").is_err());
+        Ok(())
+    }
+
     #[test]
     fn discovered_suites_bind_every_test_executable_to_its_actual_source() {
         let temp = crate::support::Scratch::new(&std::env::temp_dir(), "helper-registry").unwrap();
@@ -265,6 +320,23 @@ esac
             json!(external(root, &INPUTS).unwrap())
         );
         for profile in ["debug", "release"] {
+            for package in [XTASK[0].name, SQLITE[0].name] {
+                let build = proof["commands"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|c| c["name"] == format!("{profile}-{package}-build"));
+                assert!(build.is_some());
+                let args = build.unwrap()["argv"].as_array().unwrap();
+                assert_eq!(
+                    args.iter().filter(|a| *a == "--release").count(),
+                    usize::from(profile == "release")
+                );
+                assert_eq!(
+                    args.iter().any(|a| a == "profile.test.debug=0"),
+                    profile == "debug"
+                );
+            }
             for suite in XTASK.into_iter().chain(SQLITE) {
                 let row = &proof["suites"][format!("{profile}-{}", suite.name)];
                 assert_eq!(row["verified"], true);
@@ -297,5 +369,24 @@ esac
         let proof = delivery::read_json(&rejected.join("evidence.json")).unwrap();
         assert_eq!(proof["verified"], false);
         assert_eq!(proof["suites"], json!({}));
+    }
+
+    #[test]
+    fn a_nested_helper_requires_the_exact_file_and_every_path_component() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "nested-helper")?;
+        let root = tmp.path();
+        let helper = root.join("dir/selected.rs");
+        fs::create_dir(root.join("dir"))?;
+        fs::write(&helper, "selected")?;
+        fs::write(root.join("selected.rs"), "shadow")?;
+        assert_eq!(regular(root, "dir/selected.rs").ok(), Some(helper));
+        assert_eq!(
+            regular(root, "dir/../selected.rs")
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("invalid helper input path")
+        );
+        Ok(())
     }
 }

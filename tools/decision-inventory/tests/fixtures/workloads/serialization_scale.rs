@@ -64,11 +64,30 @@ mod tests_workloads {
                 )
                 .unwrap();
             };
+            // Keep the event count fixed. An omitted check of any single
+            // start/end pair must be visible independently of length checks.
+            assert!(validate_events(&events, case).is_ok());
+            for index in (1..events.len()).step_by(2) {
+                let mut wrong = events.clone();
+                wrong[index]["phase"] = json!("out of order");
+                let phase = events[index]["phase"].as_str().unwrap();
+                assert_eq!(
+                    validate_events(&wrong, case).err().map(|e| e.to_string()),
+                    Some(format!("invalid workload phase sequence: {phase}"))
+                );
+            }
             write(&events);
             let observed = observe(&mut c, shell, case, &input, &label).unwrap();
             assert!(!c.sample_rss);
             assert_eq!(observed["events"], json!(events));
             assert_eq!(observed["requested_roots"], json!(case.roots));
+            let cmd = c.evidence["commands"].as_array().unwrap().last().unwrap();
+            let expected = if case.shared {
+                json!(["/bin/sh", "shared", "8", input, "1"])
+            } else {
+                json!(["/bin/sh", "distinct", "2048", input])
+            };
+            assert_eq!(cmd["argv"], expected);
             let file = c.output.join(format!("{label}.stdout.log"));
             assert_eq!(observed["log_sha256"], sha(&file).unwrap());
             assert_eq!(observed["exit"], 0);
@@ -86,6 +105,41 @@ mod tests_workloads {
                     .contains("missing or extra workload phases")
             );
             assert!(!c.sample_rss);
+        }
+    }
+    #[test]
+    fn paired_images_require_all_fields_and_both_positive_sizes() {
+        let complete = json!({"width":128,"epochs":8,"limited_at":0,"shared":true,
+            "before_bytes":4096,"after_bytes":2048,"verified":true});
+        assert!(paired(&complete, &complete).is_ok());
+        for key in [
+            "width",
+            "epochs",
+            "limited_at",
+            "shared",
+            "before_bytes",
+            "after_bytes",
+            "verified",
+        ] {
+            let mut missing = complete.clone();
+            missing.as_object_mut().unwrap().remove(key);
+            let expected = format!("paired oracle differs: {key}");
+            for left in [&complete, &missing] {
+                assert_eq!(
+                    paired(left, &missing).err().map(|e| e.to_string()).as_ref(),
+                    Some(&expected)
+                );
+            }
+        }
+        for key in ["before_bytes", "after_bytes"] {
+            for value in [json!(0), json!(3.5), json!(-1)] {
+                let mut bad = complete.clone();
+                bad[key] = value;
+                assert_eq!(
+                    paired(&bad, &bad).err().map(|e| e.to_string()).as_deref(),
+                    Some("non-integral image size")
+                );
+            }
         }
     }
     #[test]
@@ -109,13 +163,29 @@ mod tests_workloads {
     fn offline_worker_records_configuration_even_when_the_first_build_fails() -> Result<()> {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "scale-worker")?;
         let root = tmp.path();
-        let context = setup(root, "if test \"$1\" = -V;then echo fixture;else exit 1;fi");
-        let source = root.join("src-copy");
-        fs::create_dir(&source)?;
+        let checkout = root.join("checkout");
+        fs::create_dir(&checkout)?;
+        let mut context = setup(
+            &checkout,
+            "if test \"$1\" = -V;then echo fixture;else exit 1;fi",
+        );
+        let source = root.join("archive/src-copy");
+        fs::create_dir_all(&source)?;
         fs::write(source.join("lib.rs"), "fn f(){}")?;
+        context
+            .env
+            .insert("CARGO_HOME".into(), root.join("home").into());
         fs::create_dir_all(root.join("home"))?;
         let config = root.join("home/config.toml");
         fs::write(&config, "[net]\noffline=true\n")?;
+        // Give each search root a distinct configuration. A parent of the
+        // source must remain visible independently of the working checkout.
+        let ancestor = root.join("archive/.cargo/config.toml");
+        fs::create_dir_all(ancestor.parent().unwrap())?;
+        fs::write(&ancestor, "[net]\nretry=1\n")?;
+        let local = checkout.join(".cargo/config");
+        fs::create_dir_all(local.parent().unwrap())?;
+        fs::write(&local, "[net]\nretry=2\n")?;
         let output = root.join("worker-report");
         let result = run(
             &context,
@@ -130,6 +200,14 @@ mod tests_workloads {
         assert!(result.is_err());
         let proof = delivery::read_json(&output.join("evidence.json"))?;
         assert_eq!(proof["verified"], false);
+        assert_eq!(
+            proof["cargo_configuration_sha256"][ancestor.to_str().unwrap()],
+            sha(&ancestor)?
+        );
+        assert_eq!(
+            proof["cargo_configuration_sha256"][local.to_str().unwrap()],
+            sha(&local)?
+        );
         assert!(proof["workload"].is_null());
         assert_eq!(
             proof["cargo_configuration_sha256"][config.to_str().unwrap()],
@@ -215,6 +293,14 @@ if test "$1" = -V; then echo cargo-fixture; exit 0;fi
 test "$1" = build
 while test "$1" != --target-dir; do shift; done
 mkdir -p "$2/release"
+case $2 in
+*/instrumented/cargo-target)
+  # Pair only with an already archived clean build of this same workload.
+  test -f "$2/../../clean/weekend-serialization-scale"
+  test "$#" = 4 && test "$3" = --features && test "$4" = probe || exit 1 ;;
+*/clean/cargo-target) test "$#" = 2 || exit 1 ;;
+*) exit 1 ;;
+esac
 cp "$FIXTURES/emit" "$2/release/weekend-serialization-scale"
 "#,
         );
@@ -237,7 +323,12 @@ cp "$FIXTURES/emit" "$2/release/weekend-serialization-scale"
                     .success()
             );
         };
-        git(&["add", "src/storage"]);
+        // A successful full run must report the archived Cargo input.
+        // Its digest should not depend on the temporary checkout path.
+        let config = root.join(".cargo/config.toml");
+        fs::create_dir_all(config.parent().unwrap()).unwrap();
+        fs::write(&config, "[net]\noffline=true\n").unwrap();
+        git(&["add", "src/storage", ".cargo/config.toml"]);
         git(&[
             "-c",
             "user.name=fixture",
@@ -317,12 +408,21 @@ exec /bin/sleep 0.15
                 docker_image: None,
             },
         );
-        assert!(result.is_ok(), "{result:?}");
+        assert!(
+            result.is_ok(),
+            "both clean and instrumented workloads must finish\n{result:?}"
+        );
         let proof = delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(proof["verified"], true);
         assert_eq!(
             proof["run_evidence_sha256"],
             sha(&output.join("run/evidence.json")).unwrap()
+        );
+        let worker = delivery::read_json(&output.join("run/evidence.json")).unwrap();
+        let archived = output.join("source/.cargo/config.toml");
+        assert_eq!(
+            worker["cargo_configuration_sha256"][archived.to_str().unwrap()],
+            sha(&config).unwrap()
         );
         let runs = proof["workload"]["runs"].as_array().unwrap();
         assert_eq!(runs.len(), 12);
@@ -333,6 +433,29 @@ exec /bin/sleep 0.15
             assert_eq!(end["value_comparisons"], if clean { 0 } else { 3 });
             assert_eq!(end["limited_at"], if index % 6 == 4 { 8 } else { 0 });
         }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn offline_worker_selects_the_filesystem_command() -> Result<()> {
+        for linux in [true, false] {
+            crate::LINUX_ARGS.set(linux);
+            let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "scale-command")?;
+            let root = tmp.path();
+            let checkout = root.join("checkout");
+            fs::create_dir(&checkout)?;
+            let context = setup(
+                &checkout,
+                r#"if test "$1" = -V; then echo fixture;else exit 1;fi"#,
+            );
+            let source = root.join("archive");
+            fs::create_dir(&source)?;
+            fs::write(source.join("lib.rs"), "fn f(){}")?;
+            let output = root.join("report");
+            assert!(worker(&context, &source, &output, Axis::History).is_err());
+            let proof = delivery::read_json(&output.join("evidence.json"))?;
+            crate::expect_filesystem_receipt(&proof, &output);
+        }
+        Ok(())
     }
 }
 

@@ -2,6 +2,53 @@
 mod tests_artifacts {
     use super::*;
     use std::fs;
+    thread_local! {
+        static PRINTED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    }
+    pub(super) fn pretty(report: &Value) -> serde_json::Result<String> {
+        let output = serde_json::to_string_pretty(report)?;
+        PRINTED.set(output.clone());
+        Ok(output)
+    }
+    #[cfg(unix)]
+    #[test]
+    fn optional_workload_reports_are_bound_to_the_complete_delivery_matrix() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "matrix-receipts")?;
+        let (mut driver, source) = crate::fuzz::tests_artifacts::receipts(tmp.path())?;
+        let matrix = tmp.path().join("matrix");
+        with_candidate(&mut driver, &source, |candidate, tree| {
+            for lane in LANES {
+                write_lane(tree, &matrix.join(lane.name), candidate, lane)?;
+            }
+            Ok(json!({"prepared":true}))
+        })?;
+        let root = tmp.path().join("receipts");
+        for present in [false, true] {
+            PRINTED.take();
+            let result = run(
+                &mut driver,
+                Options {
+                    source: source.clone(),
+                    matrix: matrix.clone(),
+                    benchmark: present.then(|| root.join("benchmark")),
+                    fuzz: present.then(|| root.join("fuzz")),
+                    require_isolated: true,
+                },
+            );
+            assert!(result.is_ok(), "{result:?}");
+            let report: Value = serde_json::from_str(&PRINTED.take())?;
+            for name in ["benchmark", "fuzz"] {
+                assert_eq!(report.get(name).is_some(), present);
+                if present {
+                    assert_eq!(
+                        report[name]["evidence_sha256"],
+                        sha(&root.join(name).join("evidence.json"))?
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
 
     // Controller data for the verifier. No package is loaded and no recorded
     // command is executed. Every file, transcript and digest is reconstructed.
@@ -94,6 +141,9 @@ mod tests_artifacts {
         fs::write(package.join("manifest.json"), manifest.to_string())?;
         let pin = sha(&package.join("manifest.json"))?;
         for name in ["relocated-package", "relocated-source"] {
+            if lane.platform == Platform::Windows && name == "relocated-source" {
+                continue;
+            }
             let copy = trace.join(name);
             fs::create_dir_all(&copy)?;
             for file in ["manifest.json", lib] {
@@ -169,6 +219,52 @@ mod tests_artifacts {
     }
 
     #[test]
+    fn replay_rejects_inconsistent_consumer_and_case_with_matching_outer_inputs() -> Result<()> {
+        let scratch = Scratch::new(&std::env::temp_dir(), "matrix-traces")?;
+        let root = scratch.path();
+        let mut files = Hashes::new();
+        files.insert("trace/trace.bin".into(), TRACE_SHA256.into());
+        files.insert("trace/expected.txt".into(), EXPECTED_SHA256.into());
+        let mut transcript = json!({"passed":true,"package_manifest_sha256":"pin","source_manifest_sha256":"pin",
+          "native":{"library_sha256":"lib","languages":["rust","c","odin"],"tool_binary_sha256":{"compiler":"tool"}},
+          "commands":[{"name":"odin-version","argv":["compiler"],"supervision":{"returncode":0,"cleanup_verified":true}}]});
+        for lang in ["rust", "c", "odin"] {
+            transcript["native"]["transcript_sha256"][lang] = json!(EXPECTED_SHA256);
+            files.insert(
+                format!("trace/run-consumer-{lang}.stdout.log"),
+                EXPECTED_SHA256.into(),
+            );
+        }
+        let verify =
+            |receipt: &Value| verify_unix_trace(receipt, &files, "pin", "lib", &json!("tool"));
+        assert!(verify(&transcript).is_ok());
+        transcript["native"]["transcript_sha256"]["c"] = json!("other");
+        assert_eq!(
+            verify(&transcript).err().map(|e| e.to_string()).as_deref(),
+            Some("c transcript differs from the common oracle")
+        );
+        let path = root.join("trace");
+        fs::create_dir(&path)?;
+        let oracle = crate::trace_model::fixed(2)?;
+        fs::write(path.join("trace.bin"), oracle.encode()?)?;
+        fs::write(path.join("expected.txt"), oracle.expected()?)?;
+        let mut windows = windows_record(&path, "source", "pin", "lib", "tool")?;
+        let files = qualification_inventory(root, &[])?;
+        let verify_win =
+            |receipt: &Value| verify_windows_trace(receipt, &files, "pin", "lib", &json!("tool"));
+        assert!(verify_win(&windows).is_ok());
+        windows["outcomes"][1]["verified"] = json!(false);
+        assert_eq!(
+            verify_win(&windows).err().map(|e| e.to_string()),
+            Some(format!(
+                "unverified or duplicate c {} outcome",
+                WINDOWS_CASES[1]
+            ))
+        );
+        Ok(())
+    }
+
+    #[test]
     fn each_controller_must_match_its_platform_and_original_tree() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "matrix")?;
         let source = tmp.path().join("src");
@@ -183,7 +279,9 @@ mod tests_artifacts {
         for lane in LANES {
             write_lane(&source, &matrix.join(lane.name), &candidate, lane)?;
         }
-        let report = verify(&matrix, &candidate, true)?;
+        let result = verify(&matrix, &candidate, true);
+        assert_eq!(result.as_ref().err().map(|e| e.to_string()), None);
+        let report = result?;
         let lanes = report["profiles"].as_object().unwrap();
         assert_eq!(lanes.len(), 4);
         assert_eq!(lanes["macos-arm64"]["volume"]["filesystem"], "apfs");
@@ -192,6 +290,26 @@ mod tests_artifacts {
             assert_eq!(lanes[lane.name]["host"], lane.host);
             assert_eq!(lanes[lane.name]["isolated"].as_object().unwrap().len(), 3);
         }
+        let mac = LANES
+            .iter()
+            .find(|lane| lane.platform == Platform::Mac)
+            .unwrap();
+        let unsupported = Lane {
+            platform: Platform::Other,
+            ..*mac
+        };
+        let result = verify_lane(
+            &matrix.join(mac.name),
+            &candidate.source,
+            "1.100.0",
+            unsupported,
+            true,
+            None,
+        );
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("native host, filesystem or minimum compiler mismatch")
+        );
         let windows = matrix.join("windows-x64");
         fs::write(windows.join("trace/cpp/full-v2/run.stdout"), "changed")?;
         assert_eq!(
@@ -221,6 +339,12 @@ mod tests_artifacts {
             }
             let controller = path.join("evidence.json");
             let valid = record["volume"].clone();
+            assert!(!path.join("trace/relocated-source").exists());
+            assert!(
+                candidate
+                    .pinned_lane(&path, lane.name, &sha(&controller)?)
+                    .is_ok()
+            );
             for (key, value) in [
                 ("filesystem", json!("ReFS")),
                 ("drive_type", json!(4)),
@@ -293,6 +417,28 @@ mod tests_artifacts {
         fs::write(trace.join("relocated-source").join(lib), "drift")?;
         fs::write(&evidence, controller.to_string())?;
         assert!(candidate.pinned_lane(&root, lane.name, &hash).is_err());
+
+        // Rebind the outer inventories to the changed copy. Even consistent
+        // inventories must not authorize a different relocated library.
+        let trace_file = trace.join("evidence.json");
+        let mut report = crate::delivery::read_json(&trace_file)?;
+        report["artifact_sha256"] = json!(qualification_inventory(&trace, &["evidence.json"])?);
+        fs::write(&trace_file, report.to_string())?;
+        controller["delivery"]["trace_evidence_sha256"] = json!(sha(&trace_file)?);
+        controller["artifact_sha256"] = json!(qualification_inventory(&root, EVIDENCE_EXCLUSIONS)?);
+        fs::write(&evidence, controller.to_string())?;
+        let result = verify_lane(
+            &root,
+            &revision,
+            &candidate.version,
+            lane,
+            true,
+            Some(&sha(&evidence)?),
+        );
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("relocated artifact mismatch")
+        );
         Ok(())
     }
 
@@ -406,5 +552,25 @@ exec /bin/cp -R "$FIXTURE/Cargo.lock" "$FIXTURE/Cargo.toml" "$FIXTURE/nested" "$
         );
         assert_eq!(invalid.unwrap_err().to_string(), "unknown delivery lane");
         Ok(())
+    }
+
+    #[test]
+    fn a_workspace_suite_counts_both_ignored_forms_without_accepting_failure() {
+        let cargo = "Finished `test` profile [unoptimized]\nRunning tests/fixture";
+        let suite = "running 3 tests\ntest first ... ok\ntest second ... ignored\ntest third ... ignored, offline only\ntest result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s";
+        assert_eq!(
+            workspace_results(suite, cargo, false)
+                .err()
+                .map(|e| e.to_string()),
+            None
+        );
+        let failed = suite.replace("ignored, offline only", "FAILED");
+        assert_eq!(
+            workspace_results(&failed, cargo, false)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("unsuccessful workspace test third")
+        );
     }
 }

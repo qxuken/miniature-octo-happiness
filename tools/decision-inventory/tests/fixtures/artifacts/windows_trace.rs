@@ -44,12 +44,25 @@ mod tests_artifacts {
     }
 
     #[test]
+    fn a_current_directory_segment_keeps_the_loader_parent() {
+        assert_eq!(
+            canonical_windows(r"D:\lib\.\A.DLL").as_deref().ok(),
+            Some(r"d:\lib\a.dll")
+        );
+        assert_eq!(
+            canonical_windows(r"D:\lib\..\A.DLL").as_deref().ok(),
+            Some(r"d:\a.dll")
+        );
+    }
+
+    #[test]
     fn loader_aliases_stay_within_the_selected_drive_or_unc_share() {
         for (raw, expected) in [
             (
                 r"\\?\UNC\host\share\folder\.\..\..\A.DLL",
                 r"\\host\share\a.dll",
             ),
+            (r"D:\keep\.\one\..\two", r"d:\keep\two"),
             (r"\\host\share\..\..\B.DLL", r"\\host\share\b.dll"),
             (r"\\?\D:\folder\..\a.dll", r"d:\a.dll"),
             ("D:/./../A.dll", r"d:\a.dll"),
@@ -94,6 +107,21 @@ mod tests_artifacts {
             manifest["features"] = json!(features);
             assert_eq!(check(&manifest).ok(), Some(mask));
         }
+        // The declared set and the actual set agree, but the import
+        // library is still mandatory even when both siblings are intact.
+        let mut no_import = manifest.clone();
+        no_import["sha256"]
+            .as_object_mut()
+            .unwrap()
+            .remove(payloads[1]);
+        fs::remove_file(root.join(payloads[1]))?;
+        let result = check(&no_import);
+        assert!(
+            result
+                .err()
+                .is_some_and(|e| e.to_string().contains("missing DLL/import library/header"))
+        );
+        fs::write(root.join(payloads[1]), payloads[1])?;
         for count in 0..3 {
             let mut missing = manifest.clone();
             for name in &payloads[count..] {
@@ -133,6 +161,30 @@ mod tests_artifacts {
         let manifest = pkg.join("manifest.json");
         fs::write(&manifest, serde_json::to_vec(&info)?)?;
         let pin = sha(&manifest)?;
+        assert_eq!(verified(&pkg, &pin)?.1, 0);
+        // The on-disk names are checked before comparing the inventories.
+        // This extra entry sorts after the manifest but before the DLL.
+        let extra = pkg.join("scratch.");
+        fs::write(&extra, [])?;
+        assert_eq!(
+            verified(&pkg, &pin).err().map(|e| e.to_string()).as_deref(),
+            Some("absolute/escaping/ambiguous Windows payload")
+        );
+        fs::remove_file(extra)?;
+        let import = "weekend_db.dll.lib";
+        let mut missing = info.clone();
+        missing["sha256"].as_object_mut().unwrap().remove(import);
+        fs::remove_file(pkg.join(import))?;
+        fs::write(&manifest, serde_json::to_vec(&missing)?)?;
+        assert_eq!(
+            verified(&pkg, &sha(&manifest)?)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("missing DLL/import library/header")
+        );
+        fs::write(pkg.join(import), import)?;
+        fs::write(&manifest, serde_json::to_vec(&info)?)?;
         let attempt = |package, output, manifest_sha256| {
             qualify(
                 &mut crate::support::Run::new(root.clone()),
@@ -217,7 +269,7 @@ mod tests_artifacts {
     #[cfg(unix)]
     #[test]
     fn offline_after_phase_and_rejection_before_phase_are_independent() -> Result<()> {
-        for bad in ["after-pid", "rejection-pid"] {
+        for bad in ["after-pid", "rejection-pid", "legacy-after-pid"] {
             let proof = replay(
                 Campaign::State,
                 false,
@@ -403,6 +455,15 @@ mod offline {
     use std::{os::unix::fs::PermissionsExt, path::PathBuf};
     type Env = BTreeMap<OsString, OsString>;
 
+    thread_local! {
+        static SUMMARY: std::cell::Cell<Option<Value>> = const {std::cell::Cell::new(None)};
+    }
+
+    // Observe the final summary without printing a simulated qualification.
+    pub(super) fn end(value: Value) {
+        assert!(SUMMARY.replace(Some(value)).is_none());
+    }
+
     pub(super) fn replay(
         campaign: Campaign,
         odin: bool,
@@ -483,10 +544,27 @@ mod offline {
             "{case}: {record:?}"
         );
         let proof = record?;
+        let summary = SUMMARY.take();
+        let (scope, cases) = match campaign {
+            Campaign::State => (
+                "Delivered Windows x64 finite state trace for packaged consumers",
+                if odin { 30 } else { 20 },
+            ),
+            Campaign::InjectedFaults { .. } => (
+                "Delivered Windows x64 publication errors and fresh-process recovery",
+                6,
+            ),
+            Campaign::DiskFull { .. } => (
+                "Delivered Windows x64 publication and recovery on a full private fixed NTFS virtual disk",
+                1,
+            ),
+        };
+        assert_eq!(proof["scope"], scope);
         assert_eq!(proof["verified"], false);
         assert_eq!(proof["native_windows_verified"], false);
         assert!(!output.join("volume").exists());
         if let Some(message) = error {
+            assert!(summary.is_none());
             assert!(result.is_err());
             let reason = format!("{:#}", result.unwrap_err());
             assert!(reason.contains(message), "{case}: {reason}");
@@ -498,6 +576,20 @@ mod offline {
         } else {
             assert_eq!(result.err().map(|e| format!("{e:#}")), None, "{case}");
             assert!(proof["failure"].is_null());
+            assert_eq!(summary.as_ref().map(|s| &s["cases"]), Some(&json!(cases)));
+            let summary = summary.as_ref().unwrap();
+            assert_eq!(
+                summary.get("cells").is_some(),
+                matches!(campaign, Campaign::State)
+            );
+            assert_eq!(
+                summary.get("disabled_injection_control").is_some(),
+                matches!(campaign, Campaign::InjectedFaults { .. })
+            );
+            assert_eq!(
+                summary.get("volume_cleanup").is_some(),
+                matches!(campaign, Campaign::DiskFull { .. })
+            );
         }
         assert_eq!(proof["controller_result"], error.is_none());
         Ok(proof)
@@ -787,8 +879,18 @@ mod offline {
         for (emit, phase, p) in [(before, "before", &argv[6]), (after, "after", &argv[7])] {
             if emit {
                 assert_eq!(Path::new(p).parent(), Some(cwd));
+                // Damage just one after record. A later language or case
+                // cannot make up for a missed check on the first trace.
+                let drift = output.ends_with("wrong-pid")
+                    || (output.ends_with("after-pid")
+                        && phase == "after"
+                        && cwd.ends_with("c/full-v2"))
+                    || (output.ends_with("legacy-after-pid")
+                        && phase == "after"
+                        && cwd.ends_with("c/legacy-v1"))
+                    || (output.ends_with("rejection-pid") && case == "invalid-mode");
                 let record = json!({"schema":1,"phase":phase,
-                    "pid":if output.ends_with("wrong-pid") || (output.ends_with("after-pid") && phase=="after") || (output.ends_with("rejection-pid") && case=="invalid-mode"){pid+1}else{pid},
+                    "pid":if drift {pid+1}else{pid},
                     "loaded_dll":drive(&dll)?,"sha256":digest,"source_id":source,"abi":1,"format":2,"features":3});
                 fs::write(p, serde_json::to_vec(&record)?)?;
             }

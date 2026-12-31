@@ -100,6 +100,8 @@ fn replay_every_tooling_pair() {
     assert_eq!(records.len(), decisions.len());
     let mut checked = 0;
     let mut contracts = 0;
+    let mut expected_pairs = 0;
+    let mut tooling_sites = 0;
     for (d, r) in decisions.iter().zip(records) {
         let id = d["id"].as_str().unwrap();
         assert_eq!(id, r["id"]);
@@ -107,6 +109,7 @@ fn replay_every_tooling_pair() {
         assert_eq!(tooling, r["scope"] == "tooling", "{id}");
         assert_eq!(r.get("tooling_tier").is_some(), tooling, "{id}");
         if tooling {
+            tooling_sites += 1;
             assert!(
                 matches!(r["tooling_tier"].as_str(), Some("A" | "B" | "C")),
                 "{id}"
@@ -133,6 +136,9 @@ fn replay_every_tooling_pair() {
             Some("if" | "while" | "match_guard" | "short_circuit_and" | "short_circuit_or")
         );
         let pairs = r["suggestion"].get("draft_pairs");
+        if open && boolean && width <= 64 {
+            expected_pairs += width;
+        }
         assert_eq!(pairs.is_some(), open && boolean && width <= 64, "{id}");
         let Some(pairs) = pairs else { continue };
         let rows = pairs.as_array().unwrap();
@@ -154,8 +160,19 @@ fn replay_every_tooling_pair() {
             checked += 1;
         }
     }
-    assert!(checked > 0);
-    assert_eq!(review["individual_gap_counts"]["tooling"], contracts);
+    // A complete ledger can leave no open predicates. Still require a real
+    // tooling inventory and account for every eligible operand.
+    assert!(tooling_sites > 0);
+    assert_eq!(checked, expected_pairs);
+    assert_eq!(review["record_counts"]["tooling"], tooling_sites);
+    let counts = review["individual_gap_counts"].as_object().unwrap();
+    assert_eq!(
+        counts.get("tooling"),
+        (contracts > 0)
+            .then(|| serde_json::json!(contracts))
+            .as_ref()
+    );
+    dispatch::check_bindings(&inventory, &review);
     println!("Checked {contracts} open tooling contracts");
     println!("Replayed {checked} tooling pairs");
 }
@@ -285,6 +302,18 @@ mod flow {
     }
 
     #[test]
+    fn visitor_errors_can_borrow_and_preserve_the_original_failure() {
+        let input = String::from("borrowed diagnostic");
+        let frame = Frame::default();
+        let result = visitor::<(), _>(Err(input.as_str()), &frame, 17, |_| {
+            panic!("a real error must not request a substitute")
+        });
+        let observed = frame.finish(Visitor(result));
+        assert_eq!(observed.message().as_deref(), Some(input.as_str()));
+        assert_eq!(observed.0, Err(input.as_str()));
+    }
+
+    #[test]
     fn callback_verdict_waits_for_retirement_and_preserves_the_original_error() {
         for (mode, error) in [(1, EXPECTED), (3, OTHER)] {
             let retired = std::sync::atomic::AtomicBool::new(false);
@@ -366,7 +395,7 @@ mod flow {
                     let text = match mode {
                         1 => pair.expected.to_string(),
                         2 => format!("context: {}", pair.expected),
-                        _ => pair.substituted.to_string(),
+                        _ => pair.substituted.unwrap().to_string(),
                     };
                     frame.finish(Err::<(), _>(text))
                 })
@@ -378,6 +407,43 @@ mod flow {
                 assert!(message.contains(&format!("WDB_OWNER_RESIDUAL 8/{mode}")));
             }
         }
+    }
+
+    #[test]
+    fn single_label_control_changes_the_returned_error_before_observation() {
+        let original = faults::<std::path::StripPrefixError>()
+            .unwrap()
+            .expected
+            .to_string();
+        for (continued, text, should_change) in [
+            (false, original.as_str(), true),
+            (true, original.as_str(), false),
+            (false, "unrelated", false),
+        ] {
+            let pending = Pending::default();
+            let frame = Frame::default();
+            let failure = faults::<std::path::StripPrefixError>().unwrap();
+            assert!(failure.substituted.is_none());
+            frame.selected.set(Some((9, 3)));
+            frame.continued.set(continued);
+            frame.labels.set(Some(failure.labels));
+            frame.substitute_return.set(true);
+            let out = frame.callback(&pending, Err::<(), _>(text.to_owned()));
+            if should_change {
+                assert_eq!(out.unwrap_err(), OTHER);
+                let Returned(site, mode, continued, message, at_return) = pending.0.take().unwrap();
+                assert_eq!((site, mode, continued, at_return), (9, 3, false, true));
+                assert_eq!(message.unwrap(), OTHER);
+            } else {
+                assert_eq!(out.unwrap_err(), text);
+                assert!(matches!(
+                    pending.0.take(),
+                    Some(Returned(9, 3, _, None, true))
+                ));
+            }
+        }
+        assert!(!Ok::<(), String>(()).substitute());
+        assert!(!Err::<(), _>(std::fmt::Error).substitute());
     }
 
     #[test]
@@ -406,3 +472,6 @@ fn hash(bytes: &[u8]) -> String {
 mod catalog;
 #[path = "../src/discovery.rs"]
 mod discovery;
+
+#[path = "plan/dispatch.rs"]
+mod dispatch;

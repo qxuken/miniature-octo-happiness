@@ -87,6 +87,9 @@ done
             r#"
 name=pending_restore::restored_pending_pairs_replay_once_and_preserve_retained_roots
 test -f "$WEEKEND_PENDING_RESTORE_BINARY"
+test "$TMPDIR" = "$PWD"
+test "$TMP" = "$PWD"
+test "$TEMP" = "$PWD"
 case "$1" in
   --list) test "$4" = "$name";echo "$name: test";exit 0 ;;
   --exact) test "$2" = "$name"; test "$3" = --nocapture ;;
@@ -139,6 +142,17 @@ echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out
         assert_eq!(record["package_unchanged"], true);
         assert_eq!(record["commands"].as_array().unwrap().len(), 10);
         for profile in ["debug", "release"] {
+            let build = record["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["name"] == format!("{profile}-build"))
+                .unwrap();
+            let args = build["argv"].as_array().unwrap();
+            assert_eq!(
+                args.iter().filter(|arg| *arg == "--release").count(),
+                usize::from(profile == "release")
+            );
             let evidence = &record["profiles"][profile];
             assert_eq!(evidence["verified"], true);
             assert_eq!(evidence["build_paths_retired"], true);
@@ -167,5 +181,36 @@ echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out
         assert_eq!(receipt["profiles"]["debug"]["verified"], false);
         assert!(receipt["profiles"].get("release").is_none());
         assert_eq!(delivery::verified(&package).unwrap(), manifest);
+        // The outer manifest still agrees with the package. The second
+        // source must independently agree with the compiled-in fixture.
+        let changed = FIXTURES[1].0;
+        fs::write(source.join(changed), "stale").unwrap();
+        let mut updated = manifest;
+        updated["sha256"][format!("rust-source/{changed}")] =
+            json!(sha(&source.join(changed)).unwrap());
+        fs::write(package.join("manifest.json"), updated.to_string()).unwrap();
+        let failure = replay(&root.join("stale")).err().map(|e| e.to_string());
+        assert_eq!(
+            failure,
+            Some(format!(
+                "delivered recovery fixture differs from compiled oracle: {changed}"
+            ))
+        );
+        // Keep the row count, earlier prefix and completion intact. The last
+        // schedule must independently attest the revision after recovery.
+        let transcript = fs::read_to_string(result.join("debug-recover.stdout.log")).unwrap();
+        let wrong = transcript.replacen(
+            "prefix=1 forwarded=1 revision=6",
+            "prefix=1 forwarded=1 revision=5",
+            1,
+        );
+        assert_ne!(wrong, transcript);
+        assert_eq!(
+            validate(&wrong, b"")
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("missing, reordered or incorrect recovery schedule")
+        );
     }
 }

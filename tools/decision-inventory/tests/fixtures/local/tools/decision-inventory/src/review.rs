@@ -1,3 +1,17 @@
+// Change a real scratch file after pin validation, just before the second read.
+thread_local! {
+    static REWRITE: std::cell::Cell<Option<std::path::PathBuf>> = const { std::cell::Cell::new(None) };
+}
+fn late(root: &Path, name: &str) -> Result<Vec<u8>> {
+    if name == "src/main.rs"
+        && let Some(path) = REWRITE.take()
+    {
+        assert_eq!(path, root.join(name));
+        fs::write(path, "fn main() { } // changed")?;
+    }
+    read(root, name)
+}
+
 #[cfg(test)]
 mod tests_local {
     use super::*;
@@ -74,6 +88,187 @@ fn apply(v: Option<u8>) -> Option<bool> {
                 .as_deref(),
             Some(msg)
         );
+    }
+
+    #[test]
+    fn missing_selector_fields_do_not_match_empty_scope_labels() {
+        let (_guard, root) = catalog::sample("review-scope-index");
+        let (report, manifest) = sample(&root);
+        // The candidate index normalizes absent and empty labels to the
+        // same key. Exact selection must still distinguish them.
+        for field in ["owner", "target"] {
+            let (mut r, mut m) = (report.clone(), manifest.clone());
+            if field == "target" {
+                // Legacy inputs have no Cargo catalog to enforce target names.
+                r["cargo_scope"] = Value::Null;
+                m["schema_version"] = json!(1);
+                m["target_records"] = json!({"":1,"witness::lib":1});
+            }
+            r["decisions"][0][field] = json!("");
+            m["controls"][0]["selector"]
+                .as_object_mut()
+                .unwrap()
+                .remove(field);
+            reject(&root, &r, &m, "ambiguous or missing decision: absence");
+        }
+    }
+
+    #[test]
+    fn cached_test_names_still_require_the_expected_ignore_state_for_each_control() {
+        let (_guard, root) = catalog::sample("review-test-cache");
+        let (report, mut manifest) = sample(&root);
+        // Both controls refer to the same source file. The second lookup
+        // must check the named test against its own declared ignore state.
+        manifest["controls"][1]["tests"][0]["ignored"] = json!(true);
+        reject(
+            &root,
+            &report,
+            &manifest,
+            "missing/ambiguous #[test] for dispatch",
+        );
+    }
+
+    #[test]
+    fn arm_controls_require_two_distinct_mutations_and_exact_labels() {
+        let (_guard, root) = catalog::sample("arm-pins");
+        let (report, mut manifest) = sample(&root);
+        let control = &mut manifest["controls"][1];
+        control["disposition"] = json!("match_arm_control");
+        control["arms"] = report["decisions"][1]["alternatives"].clone();
+        control["mutations"] = json!(["missing", "value"]);
+        control["tests"] = json!([
+            {"file":"src/lib.rs","name":"empty"},
+            {"file":"src/lib.rs","name":"nonempty"}
+        ]);
+        assert!(reconcile(&root, &report, &manifest).is_ok());
+        manifest["controls"][1]["mutations"] = json!(["value", "value"]);
+        reject(
+            &root,
+            &report,
+            &manifest,
+            "one distinct mutation required for each arm",
+        );
+        manifest["controls"][1]["arms"][1] = json!("unknown");
+        reject(
+            &root,
+            &report,
+            &manifest,
+            "arm labels must match all source alternatives in order",
+        );
+    }
+
+    #[test]
+    fn a_zero_decision_source_still_requires_an_exact_digest() {
+        let (_guard, root) = catalog::sample("stale-cli");
+        let (report, manifest) = sample(&root);
+        assert!(reconcile(&root, &report, &manifest).is_ok());
+        REWRITE.set(Some(root.join("src/main.rs")));
+        reject(&root, &report, &manifest, "source changed during review");
+        assert_eq!(REWRITE.take(), None);
+    }
+
+    #[test]
+    fn all_operand_pins_and_secondary_references_are_independently_checked() {
+        let (_guard, root) = catalog::sample("review-compound");
+        let (mut report, mut manifest) = sample(&root);
+        let path = "src/main.rs";
+        let text = "fn run(a:bool,b:bool){ if a && b {} }";
+        fs::write(root.join(path), text).unwrap();
+        let mut audit = crate::Audit {
+            root: root.clone(),
+            ..Default::default()
+        };
+        audit.file(&root.join(path), root.join("src"), vec![], "witness::cli");
+        assert!(audit.failures.is_empty());
+        assert_eq!(audit.decisions.len(), 2);
+        let selected = audit
+            .decisions
+            .iter()
+            .position(|d| d["kind"] == "if")
+            .unwrap();
+        report["decisions"]
+            .as_array_mut()
+            .unwrap()
+            .extend(audit.decisions);
+        report["files"][path] = json!(hash(text.as_bytes()));
+        report["source_set_sha256"] = json!(hash(&serde_json::to_vec(&report["files"]).unwrap()));
+        manifest["source_files"] = report["files"].clone();
+        manifest["target_records"]["witness::cli"] = json!(2);
+        assert!(reconcile(&root, &report, &manifest).is_ok());
+        for i in [1, 0] {
+            let mut invalid = report.clone();
+            invalid["decisions"][2 + selected]["conditions"][i]["sha256"] = json!("changed");
+            reject(
+                &root,
+                &invalid,
+                &manifest,
+                "source range text/hash mismatch",
+            );
+        }
+        // A non-markdown reference has no fallback ledger parsing. Its
+        // absence must be caught even if all other references resolve.
+        manifest["groups"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("single_source_ledgers");
+        manifest["groups"][0]["references"][1] = json!("unlisted.txt");
+        reject(
+            &root,
+            &report,
+            &manifest,
+            "unpinned reference: unlisted.txt",
+        );
+    }
+
+    #[test]
+    fn control_selection_pins_optional_offsets_and_exact_operands() {
+        let (_guard, root) = catalog::sample("review-selector");
+        let (r, mut m) = sample(&root);
+        let byte = r["decisions"][0]["location"]["start_byte"]
+            .as_u64()
+            .unwrap();
+        m["controls"][0]["selector"]["start_byte"] = json!(byte);
+        assert!(reconcile(&root, &r, &m).is_ok());
+        for (key, bad) in [
+            ("start_byte", json!(byte + 1)),
+            ("conditions", json!(["n"])),
+            ("target", json!("witness::cli")),
+            ("file", json!("src/main.rs")),
+            ("owner", json!("another")),
+            ("kind", json!("match")),
+        ] {
+            let mut edited = m.clone();
+            edited["controls"][0]["selector"][key] = bad;
+            reject(&root, &r, &edited, "ambiguous or missing decision: absence");
+        }
+        m["controls"][0]["selector"]["start_byte"] = json!("0");
+        reject(&root, &r, &m, "invalid control start byte");
+    }
+
+    #[test]
+    fn ambiguous_rows_disqualify_only_the_affected_reference() {
+        let (_guard, root) = catalog::sample("multiple-lines");
+        let (report, mut manifest) = sample(&root);
+        let path = root.join("reviewed.md");
+        let ledger = fs::read_to_string(&path).unwrap();
+        let extra = ledger.lines().nth(1).unwrap().replace("| E |", "| G |");
+        let updated = format!("{ledger}{extra}\n");
+        fs::write(path, &updated).unwrap();
+        manifest["reference_files"]["reviewed.md"] = json!(hash(updated.as_bytes()));
+        let result = reconcile(&root, &report, &manifest).unwrap();
+        let rows = &result["records"][0]["historical_rows"];
+        assert_eq!(rows.as_array().unwrap().len(), 1);
+        assert_eq!(rows[0]["status"], "G");
+        assert_eq!(rows[0]["reference"], "pending.md");
+        assert_eq!(rows[0]["ledger_line"], 2);
+        assert_eq!(
+            result["records"][1]["historical_rows"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(result["historical_status_counts"], json!({"E":1,"G":2}));
     }
 
     #[test]

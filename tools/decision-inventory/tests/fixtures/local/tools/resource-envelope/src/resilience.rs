@@ -119,6 +119,29 @@ mod offline {
     const NEW: u64 = 63_074_304;
     const ORPHAN: &str = ".wdb-compact-0123456789abcdef0123456789abcdef.tmp";
 
+    thread_local! {
+        static APPLE: std::cell::Cell<bool> = const { std::cell::Cell::new(cfg!(target_os = "macos")) };
+        static ACCESS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    pub(super) fn apple() -> bool {
+        APPLE.get()
+    }
+    pub(super) fn set_access(dir: &Path, permissions: fs::Permissions) -> io::Result<()> {
+        assert_eq!(permissions.mode(), 0o700);
+        fs::set_permissions(dir, permissions)?;
+        ACCESS.with_borrow_mut(|log| log.push(dir.file_name().unwrap().to_str().unwrap().into()));
+        Ok(())
+    }
+    pub(super) fn installed(
+        result: Result<storage::CompactionStats, storage::StorageFailure>,
+        path: &Path,
+    ) {
+        assert!(result.is_ok());
+        let stats = result.expect("uninjected namespace compaction");
+        assert_eq!(stats.after_bytes, fs::metadata(path).unwrap().len());
+        assert!(stats.after_bytes < stats.before_bytes);
+    }
+
     // Keep the complete comparison, but avoid printing two 60+ MiB slices
     // when an intentional mutation chooses the wrong version.
     #[derive(PartialEq)]
@@ -189,6 +212,23 @@ mod offline {
                 .filter_map(|(k, v)| Some((k.to_str()?, v?.to_str()?)))
                 .collect();
             assert_eq!(case, Path::new(env["WDB_NAMESPACE_DIRECTORY"]));
+            let (loader, quota, absent) = if APPLE.get() {
+                ("DYLD_INSERT_LIBRARIES", 69, "LD_PRELOAD")
+            } else {
+                ("LD_PRELOAD", 122, "DYLD_INSERT_LIBRARIES")
+            };
+            assert_eq!(
+                env.get(loader).map(Path::new),
+                Some(
+                    case.parent()
+                        .unwrap()
+                        .parent()
+                        .unwrap()
+                        .join("inert")
+                        .as_path()
+                )
+            );
+            assert!(!env.contains_key(absent));
             assert_eq!(image, case.join("store.wdb"));
             assert_eq!(fs::metadata(image)?.len(), OLD);
             let id = case.file_name().unwrap().to_str().unwrap();
@@ -200,10 +240,10 @@ mod offline {
                     (0, "ENOSPC", 0, "", "")
                 }
                 "error-1" => (1, "ENOSPC", 28, "Exchange", "DiskFull"),
-                "error-2" => (2, "EDQUOT", libc::EDQUOT, "Sync", "Quota"),
+                "error-2" => (2, "EDQUOT", quota, "Sync", "Quota"),
                 "error-3" => (3, "EIO", 5, "Sync", "Other"),
                 "error-4" => (4, "ENOSPC", 28, "Remove", "DiskFull"),
-                "error-5" => (5, "EDQUOT", libc::EDQUOT, "Sync", "Quota"),
+                "error-5" => (5, "EDQUOT", quota, "Sync", "Quota"),
                 "error-6" => (6, "EIO", 5, "Sync", "Other"),
                 "error-7" => (7, "EIO", 5, "Exchange", "Other"),
                 "error-8" => (1, "EACCES", 13, "Exchange", "Permission"),
@@ -315,12 +355,29 @@ mod offline {
 
         #[test]
         fn namespace_replies_preserve_original_or_orphan_and_retry_every_phase() {
-            let tmp = crate::tests_local::Scratch::new("namespace-records");
+            check_replies(cfg!(target_os = "macos"), "namespace-records");
+        }
+        #[test]
+        fn alternate_loader_and_quota_number_follow_the_scripted_host() {
+            check_replies(!cfg!(target_os = "macos"), "namespace-alternate");
+        }
+        fn check_replies(apple: bool, name: &str) {
+            APPLE.set(apple);
+            ACCESS.take();
+            let tmp = crate::tests_local::Scratch::new(name);
             let root = tmp.0.join("trials");
             let _clean = Writable(&root);
             let seed = tmp.0.join("seed");
             fs::File::create_new(&seed).unwrap().set_len(OLD).unwrap();
-            native_failures(&root, &seed, &tmp.0.join("inert"));
+            let receipts =
+                super::super::v::collect(|| native_failures(&root, &seed, &tmp.0.join("inert")));
+            // Seven failures leave an orphan. Check each name and payload
+            // both before and after retry. Two permission cases inspect mode
+            // at each of the same boundaries.
+            receipts.expect("id.len(),32", 14);
+            receipts.expect("snapshot(path).unwrap(),orphan_bytes.as_slice()", 14);
+            receipts.expect("fs::metadata(&case).unwrap().mode()&0o7777,0o500", 4);
+            assert_eq!(ACCESS.take(), ["error-8", "error-8", "error-9", "error-9"]);
             assert_eq!(fs::metadata(seed).unwrap().len(), OLD);
             assert!(root.join("namespace_control").is_file());
             assert!(root.join("control/store.wdb").is_file());
@@ -420,8 +477,13 @@ mod small {
     // kernel signal. Verify the engine actually stopped on the requested edge
     // before returning the controller's expected process transcript.
     use std::{io, os::unix::process::ExitStatusExt, process::ExitStatus};
-    pub(super) fn cut(event: CompactionEvent) {
-        std::panic::resume_unwind(Box::new(event));
+    pub(super) fn record(counts: &Mutex<[usize; 17]>, index: usize, event: CompactionEvent) {
+        assert!(!event.after);
+        assert_eq!(STEPS[index], event.step);
+        counts.lock().unwrap()[index] += 1;
+    }
+    pub(super) fn cut(event: CompactionEvent, hit: usize) {
+        std::panic::resume_unwind(Box::new((event, hit)));
     }
     pub(super) trait Interrupt {
         fn trial(&self) -> io::Result<Reply>;
@@ -454,9 +516,10 @@ mod small {
             let after = args[5].to_str().unwrap().parse::<bool>().unwrap();
             let interruption =
                 std::panic::catch_unwind(|| child(image, step, occurrence, after)).unwrap_err();
-            let event = interruption
-                .downcast::<CompactionEvent>()
+            let (event, hit) = *interruption
+                .downcast::<(CompactionEvent, usize)>()
                 .unwrap_or_else(|reason| std::panic::resume_unwind(reason));
+            assert_eq!(hit, occurrence);
             assert_eq!(event.step, STEPS[step]);
             assert_eq!(event.after, after);
             let line = format!("READY {step} {occurrence} {after}\n");
@@ -512,7 +575,10 @@ mod small {
             fs::write(&source, &image).unwrap();
             for initial in [2, 1, 3, 5] {
                 let dir = scratch.0.join(initial.to_string());
-                recovery(&dir, &source, initial);
+                let checks = super::super::v::collect(|| recovery(&dir, &source, initial));
+                // The eight I/O cuts have a known prefix on both crashes.
+                // The allocation refusal has no I/O cut.
+                checks.expect("disk.trace().unwrap(),trace[..=step]", 16);
                 let log = CHECKS.take();
                 let mut expected = vec![];
                 for second in 0..9 {

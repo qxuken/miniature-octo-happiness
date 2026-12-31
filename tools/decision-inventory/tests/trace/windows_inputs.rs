@@ -6,6 +6,9 @@ const FAULTS: &str = "xtask/src/windows_faults.rs";
 const PROCESS: &str = "xtask/src/windows_process.rs";
 const COMPAT: &str = "xtask/src/windows_compatibility.rs";
 const QUOTA: &str = "xtask/src/windows_quota.rs";
+const IDENTITY: &str = "tools/quota/windows_identity.rs";
+const TOKEN: &str = "tools/resource-envelope/src/quota_token.rs";
+const SPACE: &str = "tools/resource-envelope/src/space.rs";
 const VOLUME: &str = "xtask/src/windows_volume.rs";
 
 // Suppress whole native-only blocks, retaining their original byte positions.
@@ -38,6 +41,39 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         return None;
     }
     let (gates, calls): (&[&str], &[(&str, &str, usize)]) = match file {
+        IDENTITY => (&[], &[("io::Error::last_os_error()", "open_error()", 2)]),
+        TOKEN => (
+            &[],
+            &[
+                ("let mut user =", "let user =", 1),
+                ("io::Error::last_os_error()", "denied()", 1),
+            ],
+        ),
+        SPACE => (
+            &[],
+            &[
+                (
+                    "#[cfg(windows)]\n#[path = \"quota_token.rs\"]",
+                    "#[cfg(test)]   \n#[path = \"quota_token.rs\"]",
+                    1,
+                ),
+                (
+                    "#[cfg(unix)]\n    assert!(matches!(",
+                    "if host_os(){   assert!(matches!(",
+                    1,
+                ),
+                (
+                    "#[cfg(windows)]\n    assert!(matches!(kind.as_str()",
+                    "} else {            assert!(matches!(kind.as_str()",
+                    1,
+                ),
+                (
+                    "#[cfg(windows)]\n    if kind == \"ntfs-quota\"",
+                    "}                   if kind == \"ntfs-quota\"",
+                    1,
+                ),
+            ],
+        ),
         "xtask/src/main.rs" => (
             &[
                 "mod windows_compatibility;",
@@ -54,6 +90,13 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 ("trace_process::write_proof(", "offline::save(", 1),
                 ("trace_process::run_stoppable(", "offline::server(", 1),
                 ("trace_process::run(", "offline::invoke(", 1),
+                ("scope.spawn(|| {", "scope.named(|| {", 1),
+                ("AtomicBool::new(false)", "offline::stop(false)", 1),
+                (
+                    "ready_line(&invocation.stdout)",
+                    "count_line(&invocation.stdout)",
+                    1,
+                ),
             ],
         ),
         PROCESS => (
@@ -66,6 +109,10 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 ),
                 ("process::{Child, Command, Stdio},", "", 1),
                 ("    ptr,", "", 1),
+                ("thread::spawn(move ||", "reader::spawn(move ||", 1),
+                ("thread::JoinHandle", "reader::JoinHandle", 1),
+                ("if Instant::now() < end", "if reader::time() < end", 1),
+                ("&& Instant::now() < end", "&& reader::time() < end", 1),
             ],
         ),
         VOLUME => (
@@ -134,7 +181,7 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                     "&offline::drive(&dll)",
                     2,
                 ),
-                (r#"println!("{summary}");"#, "drop(summary);", 1),
+                (r#"println!("{summary}");"#, "offline::end(summary);", 1),
             ],
         ),
         FAULTS => (
@@ -156,14 +203,116 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         ),
         _ => return None,
     };
-    let mut out = src.to_owned();
+    let mut out = if file == SPACE {
+        super::resource_inputs::monitored(file, src).unwrap()
+    } else {
+        src.to_owned()
+    };
     match file {
+        // The SID reader also compiles in the compound fixture. Remove
+        // every FFI operation, including handle construction and copying.
+        // Keep the original return paths and both length comparisons.
+        IDENTITY => {
+            input(
+                &mut out,
+                "use std::{",
+                "pub(crate) fn process_token",
+                "use std::io; ",
+            );
+            input(&mut out, "let mut handle =", "if unsafe", "");
+            input(
+                &mut out,
+                "unsafe { OpenProcessToken(",
+                " == 0",
+                "open_token(access)",
+            );
+            input(
+                &mut out,
+                "Ok(unsafe { OwnedHandle::",
+                "\n}",
+                "Ok(OwnedHandle(access))",
+            );
+            input(&mut out, "let mut storage =", "let mut sid", "");
+            input(
+                &mut out,
+                "// SAFETY: the aligned",
+                "if GetTokenInformation",
+                "{ ",
+            );
+            input(
+                &mut out,
+                "GetTokenInformation(",
+                " == 0",
+                "query_token(token)",
+            );
+            input(
+                &mut out,
+                "let user = (*storage",
+                "if length == ",
+                "let length = sid_length(); ",
+            );
+            input(
+                &mut out,
+                "std::ptr::copy_nonoverlapping(",
+                ";",
+                "copy_sid(&mut sid, length)",
+            );
+        }
+        TOKEN => {
+            input(
+                &mut out,
+                "use std::{",
+                "pub(super) fn set_copy_owner",
+                "use std::io; ",
+            );
+            input(&mut out, "let owner = TOKEN_OWNER", "if unsafe", "");
+            input(
+                &mut out,
+                "unsafe {\n        SetTokenInformation(",
+                " == 0",
+                "assign(user)",
+            );
+        }
         COMPAT => exclude(&mut out, "#[cfg(test)]\nmod tests {", ""),
         QUOTA => {
-            exclude(&mut out, "#[path =", "use crate::{");
             exclude(&mut out, "os::windows::", "path::{Path,");
             exclude(&mut out, "use windows_sys::", "const MIB");
-            exclude(&mut out, "pub(crate) struct Owner", "pub(crate) fn exhaust");
+            // Keep the query, short circuit and error handling in verify.
+            // The fixture owns plain values, with no native token or pointer.
+            exclude(
+                &mut out,
+                "    pub(crate) fn local_service(",
+                "    pub(crate) fn current_user(",
+            );
+            exclude(
+                &mut out,
+                "    fn resolve(mut sid:",
+                "    pub(crate) fn verify(",
+            );
+            input(
+                &mut out,
+                "let name: Vec<u16> = file.",
+                "if result != 0",
+                "let (result, owner) = offline::query(file); ",
+            );
+            input(
+                &mut out,
+                "let matches = unsafe {",
+                "let matches =\n",
+                "let matches = { ",
+            );
+            input(
+                &mut out,
+                "EqualSid(owner, self.sid.",
+                " != 0;",
+                "owner.compare(&self.sid)",
+            );
+            input(
+                &mut out,
+                "LocalFree(descriptor);",
+                "matches\n        };",
+                "",
+            );
         }
         VOLUME => {
             exclude(&mut out, "os::windows::", "path::{Path,");
@@ -177,7 +326,25 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 ",\n        \"locate attached VHD\"",
                 "disk_path(handle, &mut name, &mut bytes)",
             );
-            exclude(&mut out, "fn create(image:", "pub fn with_volume(");
+            input(
+                &mut out,
+                "let store = VIRTUAL_STORAGE_TYPE {",
+                "status(\n        unsafe {\n            CreateVirtualDisk(",
+                "let handle = offline::create(image, bytes); ",
+            );
+            input(
+                &mut out,
+                "unsafe {\n            CreateVirtualDisk(",
+                ",\n        \"create private fixed VHD\"",
+                "u32::from(handle.is_err())",
+            );
+            input(
+                &mut out,
+                "Ok(unsafe { OwnedHandle::from_raw_handle(handle) })",
+                "\n}",
+                "handle",
+            );
+            exclude(&mut out, "pub fn system_command(", "pub fn with_volume(");
             input(
                 &mut out,
                 "unsafe {\n                AttachVirtualDisk(",
@@ -200,7 +367,77 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         PROCESS => {
             exclude(&mut out, "os::windows::", "path::Path,");
             exclude(&mut out, "\nuse windows_sys::", "pub(crate) const JOB");
-            exclude(&mut out, "struct Handle(", "fn drain(");
+            exclude(&mut out, "struct Handle(", "struct Job(");
+            // Keep the acquisition, primary-thread search and accounting
+            // decisions. Only feed them inert, bounded replies.
+            input(
+                &mut out,
+                "unsafe {\n            CreateJobObjectW(",
+                ")?);",
+                "child, \"job\"",
+            );
+            input(
+                &mut out,
+                "let mut limits = JOBOBJECT_",
+                "// SAFETY: take an owned",
+                "ensure!(child.mode != \"assign\", \"assignment refused\");",
+            );
+            input(
+                &mut out,
+                "unsafe { CreateToolhelp32Snapshot(",
+                ")?;",
+                "child, \"snapshot\"",
+            );
+            input(
+                &mut out,
+                "unsafe { Thread32First(",
+                ";",
+                "snapshot.next(&mut entry)",
+            );
+            input(
+                &mut out,
+                "unsafe { Thread32Next(",
+                ";",
+                "snapshot.next(&mut entry)",
+            );
+            input(
+                &mut out,
+                "unsafe { GetLastError()",
+                ",\n            \"incomplete",
+                "snapshot.complete()",
+            );
+            input(&mut out, "unsafe { OpenThread(", ")?;", "child, \"thread\"");
+            input(
+                &mut out,
+                "unsafe { ResumeThread(",
+                ",\n            \"cannot resume",
+                "primary.resume(found[0]) == 1",
+            );
+            input(
+                &mut out,
+                "unsafe { TerminateJobObject(self.0.0,",
+                ",\n            \"terminate job:",
+                "self.0.terminate()",
+            );
+            input(
+                &mut out,
+                "let end = Instant::now() + Duration::from_secs(5);\n        loop {\n            let mut info",
+                "if info.ActiveProcesses",
+                "let end = 2; loop { let info = self.0.query(); ",
+            );
+            input(
+                &mut out,
+                "Instant::now() < end, \"job children",
+                " < end",
+                "self.0.time()",
+            );
+            input(
+                &mut out,
+                "thread::sleep(Duration::from_millis(10));\n        }\n    }\n}\nimpl Drop for Job",
+                ";\n        }\n    }",
+                "self.0.tick()",
+            );
+            exclude(&mut out, "impl Drop for Job", "fn drain(");
             exclude(
                 &mut out,
                 "    use windows_sys::Win32::",
@@ -254,6 +491,18 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         assert_eq!(out.matches(before).count(), count, "{file}: {before}");
         assert!(after.len() <= before.len());
         out = out.replace(before, &format!("{after:width$}", width = before.len()));
+    }
+    if matches!(file, IDENTITY | TOKEN) {
+        for forbidden in [
+            "unsafe",
+            "windows_sys",
+            "ptr::",
+            "as_ptr",
+            "as_mut_ptr",
+            "raw_handle",
+        ] {
+            assert!(!out.contains(forbidden), "{file} {forbidden}");
+        }
     }
     assert_eq!(out.len(), src.len());
     Some(out)
@@ -333,7 +582,332 @@ fn platform_transcripts_are_inert_and_keep_original_try_sites() {
         for (i, _) in adapted.match_indices('?') {
             assert_eq!(source.as_bytes()[i], b'?');
         }
+        if file == COMPAT {
+            assert_eq!(adapted.matches("scope.named(|| {").count(), 1);
+            assert!(adapted.contains("scope.spawn(|| a.capture("));
+            let stale = source.replacen("scope.spawn(|| {", "changed", 1);
+            assert!(std::panic::catch_unwind(|| adapt(file, &stale)).is_err());
+        }
         let stale = source.replacen(boundary, "changed", 1);
+        assert!(std::panic::catch_unwind(|| adapt(file, &stale)).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn reader_inputs_only_change_thread_and_deadline_boundaries() {
+    let source = include_str!("../../../../xtask/src/windows_process.rs");
+    let adapted = adapt(PROCESS, source).unwrap();
+    let start = source.find("fn drain(").unwrap();
+    let end = source.find("pub fn run(").unwrap();
+    let drain = &adapted[start..end];
+    assert_eq!(drain.replace("reader::", "thread::"), source[start..end]);
+    assert_eq!(adapted.matches("reader::time()").count(), 2);
+    for token in [
+        "thread::spawn(move ||",
+        "thread::JoinHandle",
+        "if Instant::now() < end",
+        "&& Instant::now() < end",
+    ] {
+        let stale = source.replacen(token, "changed", 1);
+        assert!(std::panic::catch_unwind(|| adapt(PROCESS, &stale)).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn job_inputs_keep_the_thread_search_and_retirement_checks() {
+    let source = include_str!("../../../../xtask/src/windows_process.rs");
+    let out = adapt(PROCESS, source).unwrap();
+    for check in [
+        "while valid != 0",
+        "if entry.th32OwnerProcessID == child.id()",
+        "found.push(entry.th32ThreadID)",
+        "if info.ActiveProcesses == 0",
+    ] {
+        let index = source.find(check).unwrap();
+        assert!(out[index..].starts_with(check));
+    }
+    for token in [
+        "CreateJobObjectW(",
+        "CreateToolhelp32Snapshot(",
+        "Thread32First(",
+        "Thread32Next(",
+        "OpenThread(",
+        "ResumeThread(",
+    ] {
+        let stale = source.replacen(token, "changed(", 1);
+        assert!(std::panic::catch_unwind(|| adapt(PROCESS, &stale)).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn quota_lookup_keeps_identity_checks_and_token_error_positions() {
+    let source = include_str!("../../../../xtask/src/windows_quota.rs");
+    let out = adapt(QUOTA, source).unwrap();
+    for token in [
+        "token_user(",
+        "if result != 0",
+        "!owner.is_null()",
+        " != 0;",
+    ] {
+        assert!(out.match_indices(token).eq(source.match_indices(token)));
+    }
+    assert!(out.contains("offline::query(file)"));
+    for boundary in [
+        "EqualSid(owner,",
+        "LocalFree(descriptor);",
+        "let name: Vec<u16> = file.",
+    ] {
+        let stale = source.replacen(boundary, "changed", 1);
+        assert!(std::panic::catch_unwind(|| adapt(QUOTA, &stale)).is_err());
+    }
+}
+
+// A second scripted input for the macOS maintenance transcript. Keep
+// the native quota provider, account tools and volume entry points gated.
+// Only the existing controller sees an inert per-owner space allowance.
+pub(super) fn quota_transcript(src: &str) -> String {
+    let (head, rest) = src.split_once("    fn qualify(").unwrap();
+    let (controller, tail) = rest.split_once("    pub fn run(run:").unwrap();
+    let mut body = controller.to_owned();
+    for (old, new, count) in [
+        (
+            "#[cfg(windows)]\n            let after_reopen = {",
+            "let after_reopen = if nt_mode(){",
+            1,
+        ),
+        (
+            "};\n            #[cfg(target_os = \"macos\")]\n            let after_reopen = {",
+            "} else {",
+            1,
+        ),
+        (
+            "#[cfg(target_os = \"macos\")]\n        let quota_active = false;",
+            "#[cfg(any())] let quota_active = false;",
+            1,
+        ),
+        ("#[cfg(windows)]", "#[cfg(test)]", 7),
+        ("fixture.owner_quota", "owner_mode()", 1),
+        ("OwnerQuota::", "QuotaInput::", 2),
+    ] {
+        assert_eq!(body.matches(old).count(), count, "{old}");
+        assert!(new.len() <= old.len());
+        body = body.replace(old, &format!("{new:width$}", width = old.len()));
+    }
+    let mut out = format!("{head}    fn qualify({body}    pub fn run(run:{tail}");
+    // Compile only the owner controller methods exercised with inert
+    // arguments. Its OS tools, owner setup and real write probe stay out.
+    exclude(&mut out, "        const RAISED: u64 =", "        fn quota(");
+    exclude(&mut out, "        fn create_probe(", "        fn free(");
+    exclude(
+        &mut out,
+        "        fn raise(",
+        "    }\n\n    pub fn bounded_fill(",
+    );
+    for (old, new) in [
+        (
+            "#[cfg(windows)]\n    struct OwnerQuota",
+            "#[cfg(test)]   \n    struct OwnerQuota",
+        ),
+        (
+            "#[cfg(windows)]\n    impl OwnerQuota",
+            "#[cfg(test)]   \n    impl OwnerQuota",
+        ),
+        ("owner: windows_quota::Owner,", "owner: ntfs_reply::Owner,"),
+        (
+            "windows_volume::physical_space(data, Capacity::Maintenance)",
+            "ntfs_reply::physical_space(data)",
+        ),
+        (
+            "windows_quota::exhaust(&probe, oracle::MIB)",
+            "ntfs_reply::exhaust(&probe, oracle::MIB)",
+        ),
+        (
+            "crate::windows_process::volume(&output)",
+            "ntfs_reply::host_volume(&output)",
+        ),
+        ("windows_volume::with_volume(", "ntfs_reply::with_volume("),
+    ] {
+        assert_eq!(out.matches(old).count(), 1, "{old}");
+        assert!(new.len() <= old.len());
+        out = out.replace(old, &format!("{new:width$}", width = old.len()));
+    }
+    for (start, end, after) in [
+        (
+            "#[cfg(windows)]\n            {\n                proof[\"host_volume\"]",
+            "{\n                proof",
+            "if plain() ",
+        ),
+        (
+            "#[cfg(target_os = \"macos\")]\n            {\n                proof[\"host_volume\"]",
+            "{\n                proof",
+            "else ",
+        ),
+        (
+            "#[cfg(windows)]\n            ntfs_reply::with_volume(",
+            "ntfs_reply::with_volume(",
+            "if plain() { ",
+        ),
+        (
+            "#[cfg(target_os = \"macos\")]\n            offline_disk::with_volume(",
+            "offline_disk::with_volume(",
+            "} else { ",
+        ),
+        (
+            ";\n            ensure!(\n                sha(&binary)",
+            "ensure!(",
+            ";} ",
+        ),
+    ] {
+        input(&mut out, start, end, after);
+    }
+    // Exercise the alternative, file-truncation based headroom path
+    // in a private directory. No device or owner APIs are enabled.
+    for (start, end, after) in [
+        (
+            "#[cfg(target_os = \"macos\")]\n        {\n            let mut file = OpenOptions::new()",
+            "{\n            let mut file",
+            "if !ntfs(data) ",
+        ),
+        (
+            "#[cfg(windows)]\n        {\n            let file = OpenOptions::new().write(true).open(ballast)",
+            "{\n            let file",
+            "if ntfs(data) ",
+        ),
+        (
+            "#[cfg(target_os = \"macos\")]\n        fs::remove_file(reserve)",
+            "fs::remove_file",
+            "else { ",
+        ),
+        (
+            ";\n        let available = fixture_fs(data)",
+            "let available",
+            ";} ",
+        ),
+        (
+            "#[cfg(windows)]\n        ensure!(\n            available == HEADROOM,",
+            "ensure!(",
+            "if ntfs(data){ ",
+        ),
+        (
+            "#[cfg(target_os = \"macos\")]\n        ensure!(\n            available.saturating_sub",
+            "ensure!(",
+            "} else { ",
+        ),
+        (
+            "\n        Ok((filled, saturated, available))",
+            "Ok((filled",
+            "} ",
+        ),
+    ] {
+        input(&mut out, start, end, after);
+    }
+    for (old, new, count) in [
+        ("PROFILE.replaces_source(", "style().replaces_source(", 2),
+        ("profile: PROFILE,", "profile: style(),", 1),
+        ("match PROFILE {", "match style() {", 1),
+        (
+            "#[cfg(windows)]\n        let scope = if opts.owner_quota {",
+            "#[cfg(test)]   \n        let scope = if owner_mode()    {",
+            1,
+        ),
+    ] {
+        assert_eq!(out.matches(old).count(), count, "{old}");
+        assert!(new.len() <= old.len());
+        out = out.replace(old, &format!("{new:width$}", width = old.len()));
+    }
+    assert_eq!(out.len(), src.len());
+    assert!(out.match_indices('?').eq(src.match_indices('?')));
+    out
+}
+
+#[test]
+fn simulated_allowance_only_enters_the_maintenance_controller() {
+    let original = include_str!("../../../../xtask/src/maintenance_space.rs");
+    let src = super::maintenance_transcript(original);
+    let out = quota_transcript(&src);
+    assert!(syn::parse_file(&out).is_ok());
+    let compiled = quote::ToTokens::to_token_stream(&syn::parse_file(&out).unwrap()).to_string();
+    for native in [
+        "windows_volume :: with_volume",
+        "windows_process :: volume",
+        "windows_quota :: exhaust",
+        "windows_volume :: system_command",
+        "windows_volume :: physical_space",
+    ] {
+        assert!(!compiled.contains(native), "{native}");
+    }
+    assert!(out.contains("ntfs_reply::with_volume("));
+    assert!(out.contains("ntfs_reply::host_volume("));
+    assert!(out.contains("QuotaInput::setup("));
+    assert_eq!(out.matches("ntfs(data)").count(), 3);
+    for name in [
+        "fixture.owner_quota",
+        "windows_volume::physical_space(",
+        "windows_quota::exhaust(&probe, oracle::MIB)",
+        "crate::windows_process::volume(",
+        "windows_volume::with_volume(",
+        "OwnerQuota::setup(",
+        "PROFILE.replaces_source(",
+    ] {
+        let drift = src.replacen(name, "changed", 1);
+        assert!(std::panic::catch_unwind(|| quota_transcript(&drift)).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn identity_adapters_preserve_branches_without_native_handles_or_raw_memory() {
+    use quote::ToTokens;
+    for (file, src, boundary) in [
+        (
+            IDENTITY,
+            include_str!("../../../../tools/quota/windows_identity.rs"),
+            "GetTokenInformation(",
+        ),
+        (
+            TOKEN,
+            include_str!("../../../../tools/resource-envelope/src/quota_token.rs"),
+            "SetTokenInformation(",
+        ),
+        (
+            SPACE,
+            include_str!("../../../../tools/resource-envelope/src/space.rs"),
+            "if kind == \"ntfs-quota\"",
+        ),
+    ] {
+        let out = adapt(file, src).unwrap();
+        for needle in [
+            "?",
+            "if length",
+            "length == 0",
+            "length > size_of_val",
+            "if kind",
+            "if mode",
+            " == 0",
+        ] {
+            assert!(
+                src.match_indices(needle).eq(out.match_indices(needle)),
+                "{file} {needle}"
+            );
+        }
+        let code = syn::parse_file(&out)
+            .unwrap()
+            .into_token_stream()
+            .to_string();
+        for forbidden in [
+            "unsafe",
+            "windows_sys",
+            "ptr ::",
+            "as_ptr",
+            "as_mut_ptr",
+            "raw_handle",
+        ] {
+            assert!(!code.contains(forbidden), "{file} {forbidden}");
+        }
+        let stale = src.replace(boundary, "other");
         assert!(std::panic::catch_unwind(|| adapt(file, &stale)).is_err());
     }
 }

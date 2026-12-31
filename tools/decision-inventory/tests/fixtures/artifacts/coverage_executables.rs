@@ -2,6 +2,70 @@
 mod tests_artifacts {
     use super::*;
     use crate::{coverage::tests_artifacts::fixture, support::Scratch};
+
+    #[test]
+    fn apple_loader_leaves_ld_library_path_unchanged_and_rejects_a_malformed_search_path()
+    -> Result<()> {
+        use crate::coverage::tests_artifacts::script;
+        for malformed in [false, true] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "apple-coverage")?;
+            let root = tmp.path();
+            let mut driver = fixture(root)?;
+            driver
+                .env
+                .insert(path("LD_LIBRARY_PATH"), path(root.join("inherited")));
+            let host = if malformed {
+                "aarch64-apple-darwin:bad"
+            } else {
+                "aarch64-apple-darwin"
+            };
+            let bin = root.join("bin");
+            let rustc = bin.join("rustc");
+            let original = fs::read_to_string(&rustc)?;
+            assert!(original.contains("host: fixture"));
+            fs::write(
+                &rustc,
+                original.replace("host: fixture", &format!("host: {host}")),
+            )?;
+            fs::rename(
+                root.join("lib/rustlib/fixture"),
+                root.join("lib/rustlib").join(host),
+            )?;
+            let launcher = bin.join("inspect");
+            script(
+                &launcher,
+                r#"printf '%s' "$LD_LIBRARY_PATH" > "$FIXTURE/loader"
+exec "$FIXTURE/bin/driver""#,
+            )?;
+            let object = json!({"reason":"compiler-artifact","executable":launcher,"profile":{"test":true},"target":{"name":"inspect","kind":["bin"]},"package_id":"example"});
+            fs::write(
+                root.join("build"),
+                format!("{object}\n{{\"reason\":\"build-finished\",\"success\":true}}"),
+            )?;
+            let result = run(
+                &driver,
+                Options {
+                    output: "proof".into(),
+                    toolchain: "fixture".into(),
+                    mode: BranchMode::Branch,
+                    select: vec![],
+                    timeout: 5,
+                },
+            );
+            if malformed {
+                assert!(result.is_err());
+                assert!(!root.join("proof/build-profiles").exists());
+            } else {
+                assert!(result.is_ok());
+                assert_eq!(
+                    PathBuf::from(fs::read_to_string(root.join("loader"))?),
+                    root.join("inherited")
+                );
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn all_eligible_objects_receive_separate_reports_and_preserve_loader_search_order() -> Result<()>
     {
@@ -64,6 +128,11 @@ exec "$FIXTURE/bin/driver""#,
             ]
         );
         Ok(())
+    }
+    #[test]
+    fn both_branch_modes_reach_the_corresponding_coverage_mode() {
+        assert!(matches!(BranchMode::Branch.mode(), Mode::Branch));
+        assert!(matches!(BranchMode::Condition.mode(), Mode::Condition));
     }
     #[test]
     fn selected_label_skips_other_valid_harnesses() -> Result<()> {
@@ -174,10 +243,14 @@ exec "$FIXTURE/bin/driver""#,
         assert_eq!(row["child_profiles_unqualified"][0]["pid"], 1);
         assert_eq!(row["child_profiles_qualified"], false);
         assert_eq!(row["parent_profiles"].as_array().unwrap().len(), 1);
-        assert_eq!(row["all_raw_profiles"].as_array().unwrap().len(), 2);
+        let profiles = row["all_raw_profiles"].as_array();
+        assert_eq!(profiles.map(Vec::len), Some(2));
+        for scope in ["parent_profiles", "child_profiles_unqualified"] {
+            assert!(profiles.is_some_and(|raw| raw.contains(&row[scope][0])));
+        }
         let report = fs::read_to_string(c.output.join("object-000/report.txt"))?;
         assert!(report.contains("--show-branch-summary"));
-        assert_eq!(c.env[&path(child_coverage::ENV)], path("saved"));
+        assert_eq!(c.env.get(&path(child_coverage::ENV)), Some(&path("saved")));
         assert_eq!(c.env[&path("LLVM_PROFILE_FILE")], path("original"));
         c.env.insert(path("PASSED"), path("0"));
         let zero = execute(&mut c, &item, 1, &llvm, 5)?;
@@ -210,6 +283,34 @@ exec "$FIXTURE/bin/driver""#,
         assert_eq!(rejected["error"], "Executable changed before execution");
         assert_eq!(c.evidence["commands"], prior);
         assert!(!c.env.contains_key(&path("LLVM_PROFILE_FILE")));
+        Ok(())
+    }
+
+    #[test]
+    fn an_unreadable_raw_profile_inventory_rejects_an_otherwise_empty_run() -> Result<()> {
+        use crate::coverage::tests_artifacts::script;
+        let temp = Scratch::new(&std::env::temp_dir(), "raw-inventory")?;
+        let root = temp.path();
+        let driver = fixture(root)?;
+        let mut c = Campaign::detached(&driver, Path::new("proof"), "profile inventory")?;
+        let object = root.join("bin/driver");
+        script(
+            &object,
+            r#"/bin/rmdir "${LLVM_PROFILE_FILE%/*}"
+printf 'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n'"#,
+        )?;
+        let item = json!({"object":object,"object_sha256":sha(&object)?,"cwd":root,"label":"sample::driver"});
+        let result = execute(&mut c, &item, 0, &root.join("lib/rustlib/fixture/bin"), 5)?;
+        assert_eq!(result["status"], "rejected");
+        assert_eq!(result["test_exit"], 0);
+        assert!(result.get("error").is_none());
+        let missing = fs::read_dir(c.output.join("object-000/profiles")).unwrap_err();
+        assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(result["all_raw_profiles_error"], missing.to_string());
+        assert_eq!(
+            crate::delivery::read_json(&c.output.join("object-000/evidence.json"))?,
+            result
+        );
         Ok(())
     }
 }

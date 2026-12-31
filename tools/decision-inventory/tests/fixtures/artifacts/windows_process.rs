@@ -1,39 +1,13 @@
 // The adapted owned() uses in-memory pipes, an inert job and a scripted
 // child with no process handle. Only the controller can observe this report.
 #[cfg(unix)]
-pub(crate) use offline::Report;
+pub(crate) use crate::trace_process::Report;
 #[cfg(unix)]
-use offline::{Job, launch};
+use offline::{Child, Handle, THREADENTRY32, launch};
 #[cfg(unix)]
 mod offline {
     use super::*;
     use std::io::{self, Cursor};
-    #[derive(Default, Debug, serde::Serialize)]
-    pub(crate) struct Report {
-        pub pid: Option<u32>,
-        pub exit: Option<i64>,
-        pub seconds: f64,
-        pub cleanup_verified: bool,
-        pub failure: Option<String>,
-        pub creation_time_100ns: Option<u64>,
-        pub stopped: bool,
-        pub timed_out: bool,
-        pub output_exceeded: bool,
-    }
-    impl Report {
-        pub(crate) fn qualifies(&self, any: bool) -> bool {
-            !self.stopped
-                && self.exit.is_some_and(|n| any || n == 0)
-                && self.cleanup_verified
-                && self.failure.is_none()
-        }
-        pub(crate) fn stopped_cleanly(&self) -> bool {
-            self.stopped
-                && self.exit == Some(JOB_TERMINATION_EXIT.into())
-                && self.cleanup_verified
-                && self.failure.is_none()
-        }
-    }
     pub(super) fn metadata(p: &Path) -> (Vec<u16>, Vec<u16>, u32, u32, u16, u16) {
         let name = match p.to_str() {
             Some("no-root-end") => vec![88],
@@ -51,15 +25,75 @@ mod offline {
     pub(super) fn drive(p: &Path) -> u32 {
         if p == Path::new("remote") { 4 } else { 3 }
     }
-    pub(super) struct Job(bool);
-    impl Job {
-        pub(super) fn own_and_resume(child: &Child) -> Result<Self> {
-            ensure!(child.mode != "assign", "assignment refused");
-            Ok(Self(child.mode == "retire"))
+    #[allow(non_snake_case)]
+    #[derive(Default)]
+    pub(super) struct THREADENTRY32 {
+        pub dwSize: u32,
+        pub th32OwnerProcessID: u32,
+        pub th32ThreadID: u32,
+    }
+    #[allow(non_snake_case)]
+    pub(super) struct Info {
+        pub ActiveProcesses: u32,
+    }
+    // A synthetic thread table, followed by a bounded virtual clock. There
+    // are no OS resources or child processes in this transcript.
+    pub(super) struct Handle {
+        mode: String,
+        step: std::cell::Cell<usize>,
+    }
+    impl Handle {
+        pub(super) fn new(child: &Child, kind: &str) -> Result<Self> {
+            ensure!(child.mode != kind, "refused {kind}");
+            Ok(Self {
+                mode: child.mode.clone(),
+                step: Default::default(),
+            })
         }
-        pub(super) fn retire(&self) -> Result<()> {
-            ensure!(!self.0, "job still active");
-            Ok(())
+        pub(super) fn next(&self, entry: &mut THREADENTRY32) -> u32 {
+            assert_eq!(entry.dwSize, std::mem::size_of_val(entry) as u32);
+            let rows: &[(u32, u32)] = match self.mode.as_str() {
+                "no-threads" => &[],
+                "foreign" => &[(88, 7)],
+                "duplicate" => &[(99, 8), (99, 9)],
+                _ => &[(88, 7), (99, 8), (77, 9)],
+            };
+            let i = self.step.get();
+            assert!(i <= rows.len());
+            self.step.set(i + 1);
+            match rows.get(i) {
+                Some(&(pid, tid)) => {
+                    entry.dwSize = 0;
+                    entry.th32OwnerProcessID = pid;
+                    entry.th32ThreadID = tid;
+                    1
+                }
+                None => 0,
+            }
+        }
+        pub(super) fn complete(&self) -> bool {
+            self.mode != "partial"
+        }
+        pub(super) fn resume(&self, tid: u32) -> u32 {
+            assert_eq!(tid, 8);
+            u32::from(self.mode != "resume")
+        }
+        pub(super) fn terminate(&self) -> bool {
+            self.mode != "terminate"
+        }
+        pub(super) fn time(&self) -> usize {
+            self.step.get()
+        }
+        pub(super) fn tick(&self) {
+            assert!(self.time() < 2);
+            self.step.set(self.time() + 1);
+        }
+        pub(super) fn query(&self) -> Info {
+            Info {
+                ActiveProcesses: u32::from(
+                    self.mode == "retire" || (self.mode == "draining" && self.time() < 2),
+                ),
+            }
         }
     }
     #[allow(non_snake_case)]
@@ -85,7 +119,7 @@ mod offline {
         pub stdout: Option<Cursor<Vec<u8>>>,
         pub stderr: Option<Diagnostics>,
         killed: bool,
-        mode: String,
+        pub(super) mode: String,
         polls: usize,
     }
     #[derive(Debug)]
@@ -113,8 +147,10 @@ mod offline {
             }
             match self.mode.as_str() {
                 "pending" if self.polls == 1 || self.polls == 3 => Ok(None),
-                "active" if !self.killed => Ok(None),
-                "active" => Ok(Some(Exit(JOB_TERMINATION_EXIT as i32))),
+                "stopping" if !self.killed || self.polls == 2 => Ok(None),
+                "stopping" => Ok(Some(Exit(JOB_TERMINATION_EXIT as i32))),
+                "active" | "active-error" if !self.killed => Ok(None),
+                "active" | "active-error" => Ok(Some(Exit(JOB_TERMINATION_EXIT as i32))),
                 "wait" => Err(io::Error::other("poll error")),
                 "rejected" => Ok(Some(Exit(7))),
                 _ => Ok(Some(Exit(0))),
@@ -139,7 +175,7 @@ mod offline {
         Ok(Child {
             stdout: Some(Cursor::new(output.as_bytes().to_vec())),
             stderr: Some(match mode {
-                "pipe-error" => Diagnostics::Error,
+                "pipe-error" | "active-error" => Diagnostics::Error,
                 "pipe-panic" => Diagnostics::Panic,
                 _ => Diagnostics::Data(Cursor::new(b"diag".to_vec())),
             }),
@@ -171,13 +207,95 @@ mod tests_artifacts {
             fs::write(&stderr, [])?;
         }
         let r = run(&request, Some(&AtomicBool::new(stop)))?;
-        if mode != "assign" {
+        if matches!(
+            mode,
+            "assign"
+                | "job"
+                | "snapshot"
+                | "no-threads"
+                | "foreign"
+                | "duplicate"
+                | "partial"
+                | "thread"
+                | "resume"
+        ) {
+            assert_eq!(r.creation_time_100ns, None);
+            assert!(fs::read(stdout)?.is_empty());
+            assert!(fs::read(stderr)?.is_empty());
+        } else {
             assert_eq!(r.creation_time_100ns, Some((1u64 << 32) + 2));
             assert_eq!(fs::read(stdout)?, &b"sample"[..6.min(max as usize)]);
             assert_eq!(fs::read(stderr)?, &b"diag"[..4.min(max as usize)]);
         }
         Ok(r)
     }
+    #[test]
+    fn offline_inline_drain_tracks_every_source_and_sink_outcome() {
+        reader::scoped(reader::Mode::Inline, check_drain_outcomes);
+    }
+
+    #[test]
+    fn offline_reader_retirement_requires_both_finished_handles_before_deadline() -> Result<()> {
+        for mode in [reader::Mode::Delayed, reader::Mode::Expired] {
+            let r = reader::scoped(mode, || observe("ok", "pipe-clock", 6, false))?;
+            assert_eq!(r.exit, Some(0));
+            assert_eq!(r.cleanup_verified, mode == reader::Mode::Delayed);
+            if mode == reader::Mode::Expired {
+                assert_eq!(
+                    r.failure.as_deref(),
+                    Some("command pipes remain open; command pipes remain open")
+                );
+            } else {
+                assert!(r.qualifies(false));
+            }
+        }
+        let expired = reader::scoped(reader::Mode::Expired, || {
+            observe("pending", "pending-clock", 6, false)
+        })?;
+        assert!(!expired.cleanup_verified);
+        assert!(
+            expired
+                .failure
+                .as_deref()
+                .is_some_and(|s| s.contains("child retirement failed: Ok(None)"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn offline_capture_errors_stop_active_polling_before_timeout() -> Result<()> {
+        for (mode, limit, reason) in [
+            ("active", 3, "command output limit"),
+            ("active-error", 6, "pipe capture: broken diagnostics"),
+        ] {
+            let scratch = Scratch::new(&std::env::temp_dir(), "capture-first")?;
+            let request = Request {
+                argv: &cmd([mode]),
+                cwd: scratch.path(),
+                env: &BTreeMap::new(),
+                stdout: &scratch.path().join("out"),
+                stderr: &scratch.path().join("err"),
+                timeout: 0.,
+                maximum: limit,
+            };
+            let r = reader::scoped(reader::Mode::Inline, || run(&request, None))?;
+            assert_eq!(r.exit, Some(JOB_TERMINATION_EXIT.into()));
+            assert_eq!(r.failure.as_deref(), Some(reason));
+            assert!(r.cleanup_verified && !r.timed_out);
+            assert_eq!(r.output_exceeded, mode == "active");
+        }
+        // Expiration is reported for each pipe, even after the child exits.
+        let expired = reader::scoped(reader::Mode::Expired, || {
+            observe("ok", "pipe-clock", 6, false)
+        })?;
+        assert_eq!(
+            expired.failure.as_deref(),
+            Some("command pipes remain open; command pipes remain open")
+        );
+        assert!(!expired.cleanup_verified);
+        Ok(())
+    }
+
     #[test]
     fn offline_capture_failure_on_second_reader_changes_the_report() -> Result<()> {
         let scratch = Scratch::new(&std::env::temp_dir(), "reader-failure")?;
@@ -209,6 +327,10 @@ mod tests_artifacts {
 
     #[test]
     fn offline_drain_distinguishes_read_write_flush_and_overflow() {
+        check_drain_outcomes();
+    }
+
+    fn check_drain_outcomes() {
         use std::io;
         struct Source {
             reads: usize,
@@ -309,11 +431,63 @@ mod tests_artifacts {
         Ok(())
     }
     #[test]
+    fn offline_child_exit_after_stop_requires_the_final_poll_and_retirement() -> Result<()> {
+        // No exit status is available during execution or on the first
+        // poll after kill. Only the second retirement poll can supply it.
+        let stopped = observe("stopping", "stop", 10, true)?;
+        assert_eq!(stopped.exit, Some(i64::from(JOB_TERMINATION_EXIT)));
+        assert!(stopped.stopped && stopped.cleanup_verified);
+        assert_eq!(stopped.failure, None);
+        let failed = observe("retire", "failed", 10, false)?;
+        assert_eq!(failed.exit, Some(0));
+        assert!(!failed.cleanup_verified);
+        assert_eq!(
+            failed.failure.as_deref(),
+            Some("job retirement: job children remain active")
+        );
+        let poll = observe("wait", "failed", 10, false)?;
+        assert!(!poll.cleanup_verified);
+        assert_eq!(poll.exit, None);
+        assert!(poll.failure.as_deref().is_some_and(
+            |s| s.contains("child retirement failed: Err(") && s.contains("poll error")
+        ));
+        Ok(())
+    }
+
+    #[test]
     fn offline_delayed_exit_is_observed_before_and_after_retirement() -> Result<()> {
         let report = observe("pending", "pending", 6, false)?;
         assert!(report.qualifies(false));
         assert_eq!(report.exit, Some(0));
         assert!(!report.stopped && !report.timed_out);
+        Ok(())
+    }
+    #[test]
+    fn offline_job_requires_one_owned_thread_and_eventual_zero_accounting() -> Result<()> {
+        let drained = observe("draining", "normal", 10, false)?;
+        assert!(drained.qualifies(false));
+        for (mode, expected) in [
+            ("job", "refused job"),
+            ("snapshot", "refused snapshot"),
+            ("no-threads", "one suspended primary thread required"),
+            ("foreign", "one suspended primary thread required"),
+            ("duplicate", "one suspended primary thread required"),
+            ("partial", "incomplete primary thread enumeration"),
+            ("thread", "refused thread"),
+            ("resume", "cannot resume owned primary thread"),
+            ("retire", "job children remain active"),
+            ("terminate", "terminate job"),
+        ] {
+            let failed = observe(mode, "failed", 10, false)?;
+            assert!(!failed.cleanup_verified && !failed.qualifies(false));
+            assert!(
+                failed
+                    .failure
+                    .as_deref()
+                    .is_some_and(|s| s.contains(expected)),
+                "{mode}: {failed:?}"
+            );
+        }
         Ok(())
     }
     #[test]
@@ -348,5 +522,73 @@ mod tests_artifacts {
         }
         assert!(capture_private(&cmd(["rejected"]), cwd, &env, 1.).is_err());
         Ok(())
+    }
+}
+
+// Existing threaded tests still use real readers. Separate transcript tests
+// run in memory on the fixture thread so they can inspect every read, control
+// exactly when a completion becomes visible and check the retirement deadline.
+#[cfg(unix)]
+mod reader {
+    use super::*;
+    use std::cell::Cell;
+    #[derive(Clone, Copy, PartialEq)]
+    pub(super) enum Mode {
+        Threaded,
+        Inline,
+        Delayed,
+        Expired,
+    }
+    thread_local! {
+        static MODE: Cell<Mode> = const { Cell::new(Mode::Threaded) };
+    }
+    pub(super) fn scoped<T>(mode: Mode, f: impl FnOnce() -> T) -> T {
+        struct Restore(Mode);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                MODE.set(self.0);
+            }
+        }
+        let _guard = Restore(MODE.replace(mode));
+        f()
+    }
+    pub(super) fn time() -> Instant {
+        let now = Instant::now();
+        if MODE.get() == Mode::Expired {
+            now + Duration::from_secs(6)
+        } else {
+            now
+        }
+    }
+    pub(super) enum JoinHandle<T> {
+        Threaded(thread::JoinHandle<T>),
+        Inline(T, Cell<usize>),
+    }
+    impl<T> JoinHandle<T> {
+        pub(super) fn is_finished(&self) -> bool {
+            match self {
+                Self::Threaded(t) => t.is_finished(),
+                Self::Inline(_, pending) => {
+                    let polls = pending.get();
+                    pending.set(polls.saturating_sub(1));
+                    polls == 0
+                }
+            }
+        }
+        pub(super) fn join(self) -> thread::Result<T> {
+            match self {
+                Self::Threaded(t) => t.join(),
+                Self::Inline(value, _) => Ok(value),
+            }
+        }
+    }
+    pub(super) fn spawn<T: Send + 'static>(
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> JoinHandle<T> {
+        match MODE.get() {
+            Mode::Threaded => JoinHandle::Threaded(thread::spawn(work)),
+            Mode::Inline => JoinHandle::Inline(work(), Cell::new(0)),
+            Mode::Delayed | Mode::Expired => JoinHandle::Inline(work(), Cell::new(2)),
+        }
     }
 }

@@ -54,13 +54,25 @@ mod tests_artifacts {
     }
 
     #[test]
+    fn production_measurements_cannot_satisfy_a_requested_tooling_report() -> Result<()> {
+        replay(Sample::MissingTooling)
+    }
+
+    #[test]
     fn tooling_and_children_stay_outside_production_results() -> Result<()> {
         replay(Sample::Tooling)
     }
 
+    #[test]
+    fn condition_replay_requires_the_branch_complete_calibration() -> Result<()> {
+        replay(Sample::Condition)
+    }
+
     enum Sample {
+        Condition,
         Empty,
         Measured,
+        MissingTooling,
         Tooling,
     }
 
@@ -68,9 +80,10 @@ mod tests_artifacts {
     // object bytes, recorded outputs and the private LLVM stand-ins.
     fn replay(sample: Sample) -> Result<()> {
         use crate::coverage_verify::{Options, run};
-        let empty = matches!(sample, Sample::Empty);
+        let condition = matches!(sample, Sample::Condition);
+        let empty = matches!(sample, Sample::Empty | Sample::Condition);
         let tooling = matches!(sample, Sample::Tooling);
-        let measured = matches!(sample, Sample::Measured);
+        let measured = matches!(sample, Sample::Measured | Sample::MissingTooling);
 
         let tmp = Scratch::new(&std::env::temp_dir(), "empty-execution")?;
         let root = tmp.path();
@@ -320,7 +333,7 @@ esac"#,
         };
         let inputs = crate::assurance::snapshot(root)?;
         let evidence = json!({"passed":measured,"status":status,"source":revision,"dirty":false,"cancelled":false,
-            "source_hashes":inputs,"fixture_sha256":inputs["tools/coverage-fixture.rs"],"compiler":version,"llvm_cov":"synthetic","flags":coverage::Mode::Branch.flags(),
+            "source_hashes":inputs,"fixture_sha256":inputs["tools/coverage-fixture.rs"],"compiler":version,"llvm_cov":"synthetic","flags":if condition{coverage::Mode::Condition.flags()}else{coverage::Mode::Branch.flags()},
             "exclusions":coverage::with_sysroot(&driver,root)?,"build_profiles_unqualified":[],"artifacts":artifacts,"commands":commands,"llvm_diagnostics":diagnostics,"results":results,"calibration":calibration});
         let pin = dir.join("evidence.json");
         fs::write(&pin, evidence.to_string())?;
@@ -333,10 +346,28 @@ esac"#,
             toolchain: "fixture".into(),
             select: select.clone(),
             require_children: tooling,
-            xtask_report: tooling,
+            xtask_report: tooling || matches!(sample, Sample::MissingTooling),
         };
         let checked = run(&driver, opts("parent", sha(&pin)?));
-        assert!(checked.is_ok(), "{checked:?}");
+        if matches!(sample, Sample::MissingTooling) {
+            assert_eq!(
+                checked.err().map(|e| e.to_string()).as_deref(),
+                Some("expected all xtask harnesses")
+            );
+            assert!(!root.join("parent/xtask.json").exists());
+            return Ok(());
+        }
+        assert_eq!(checked.err().map(|error| format!("{error:#}")), None);
+        if condition {
+            let mut bad = evidence.clone();
+            bad["calibration"]["branch-complete"]["branches"]["covered"] = json!(5);
+            fs::write(&pin, bad.to_string())?;
+            let changed = run(&driver, opts("wrong-calibration", sha(&pin)?));
+            assert!(changed.err().is_some_and(|e| {
+                format!("{e:#}").contains("calibration must measure exactly six branch outcomes")
+            }));
+            fs::write(&pin, evidence.to_string())?;
+        }
         let receipt: Value = serde_json::from_slice(&fs::read(root.join("parent/evidence.json"))?)?;
         assert_eq!(receipt["verified"], true);
         assert_eq!(receipt["replay"]["attempted"], specs.len());
@@ -364,7 +395,7 @@ esac"#,
                 assert_eq!(saved["evidence_sha256"], sha(&pin)?);
             }
             let recomputed = super::receipt(&receipt, &evidence);
-            assert!(recomputed.is_ok(), "{recomputed:?}");
+            assert!(recomputed.is_ok());
             let recomputed = recomputed?;
             assert_eq!(recomputed["targets"].as_object().unwrap().len(), 3);
             for label in &select {
@@ -377,6 +408,18 @@ esac"#,
             let direct = &receipt["child_replay"]["direct_children"];
             assert_eq!(direct.as_array().unwrap().len(), 2);
             for (i, n) in [12, 15].into_iter().enumerate() {
+                let label = format!("object-{i:03}-children-merge");
+                let args = &receipt["commands"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["name"] == label)
+                    .unwrap()["argv"];
+                assert_eq!(args.as_array().unwrap().len(), 5 + n);
+                for offset in 0..n {
+                    let name = format!("{}-unit.profraw", 20 + offset);
+                    assert!(args[offset + 3].as_str().unwrap().ends_with(&name));
+                }
                 assert_eq!(direct[i]["profiles"], n);
                 assert_eq!(direct[i]["scope"], "tooling only");
             }

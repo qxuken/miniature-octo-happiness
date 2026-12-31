@@ -4,7 +4,10 @@
 use super::super::scope::{host, scope};
 // Receipts are portable even where the subprocess runner isn't built.
 #[cfg(unix)]
-use super::super::tier_a::loop_binding;
+use super::super::tier_a::{flow_binding, loop_binding};
+#[cfg(not(unix))]
+#[path = "flow_binding.rs"]
+mod flow_binding;
 #[cfg(not(unix))]
 #[path = "loop_binding.rs"]
 mod loop_binding;
@@ -61,12 +64,18 @@ fn completed(op: &str, name: &str, row: &Value) -> bool {
     let pass = json!(["survived", true]);
     let fail = json!(["assertion", true]);
     let trials = if let Some(n) = loop_binding::survivors(op) {
+        if !loop_binding::matches_exit(row["id"].as_str().unwrap_or_default(), op, name) {
+            return false;
+        }
         let mut trials = vec![pass.clone(); 4];
         trials.extend([fail.clone(), fail.clone()]);
+        if op.starts_with("ordered-") {
+            trials.push(fail.clone());
+        }
         trials.extend(std::iter::repeat_n(pass, n));
         trials.push(fail);
         Value::Array(trials)
-    } else if op == "propagate" || op.starts_with("later-") {
+    } else if flow_binding::valid(op) {
         json!([pass, pass, fail, fail])
     } else {
         return false;
@@ -325,6 +334,12 @@ fn check_replays() {
     fs::write(root.join(dir).join("gap-trials.tsv"), gaps).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn receipt_inputs_match_the_compiled_campaign_runner() {
+    assert_eq!(runner_digest(), super::super::tier_a::runner_hash());
+}
+
 fn runner_digest() -> String {
     // Independently pin the runner inputs so two equally stale reports fail.
     let mut runner = Sha256::new();
@@ -333,10 +348,18 @@ fn runner_digest() -> String {
         "switches",
         "propagation",
         "flow_probe",
+        "flow_binding",
         "loop_probe",
         "loops",
         "loop_binding",
         "diagnostics",
+        "arm_value",
+        "probe_guards",
+        "allocator_inputs",
+        "changed",
+        "incremental",
+        "supervisor_clock",
+        "costs",
         "redirect",
     ] {
         runner.update(
@@ -367,4 +390,21 @@ fn calls_need_every_activated_survivor_and_the_same_invocations() {
         incomplete[0]["outcomes"].as_array_mut().unwrap().remove(i);
         assert!(!agrees(&pin, &incomplete, &incomplete));
     }
+}
+
+#[test]
+fn ordered_rejection_requires_both_first_omissions_and_a_second_omission() {
+    let op = format!("ordered-0-{}", "f".repeat(64));
+    let mut row = json!({"binding":op,"test":"x","outcomes":[
+        ["survived",true],["survived",true],["survived",true],["survived",true],
+        ["assertion",true],["assertion",true],["assertion",true],["assertion",true]]});
+    assert!(completed(&op, "x", &row));
+    assert!(!completed("prefix-0", "x", &row));
+    for i in 4..8 {
+        row["outcomes"][i][0] = json!("survived");
+        assert!(!completed(&op, "x", &row));
+        row["outcomes"][i][0] = json!("assertion");
+    }
+    row["outcomes"].as_array_mut().unwrap().pop();
+    assert!(!completed(&op, "x", &row));
 }

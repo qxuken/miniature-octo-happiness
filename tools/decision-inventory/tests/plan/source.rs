@@ -1,5 +1,7 @@
 //! Check the inventory against the actual Rust syntax, including sites
 //! without a test witness. This never issues a behavioral disposition.
+#[path = "../trace/arm_value.rs"]
+mod arm_value;
 use super::contract;
 use quote::ToTokens;
 use serde_json::Value;
@@ -158,21 +160,16 @@ fn qualified(test: &str) -> bool {
         })
 }
 
+#[path = "../trace/flow_binding.rs"]
+mod flow_binding;
+
 fn propagation(d: &Value, row: &str) -> bool {
     d["kind"] == "try_propagation"
         && row
             .strip_suffix(" |")
             .and_then(|s| s.rsplit_once(" | "))
             .and_then(|(_, field)| field.split_once('='))
-            .is_some_and(|(op, test)| {
-                qualified(test)
-                    && (op == "propagate"
-                        || op.strip_prefix("later-").is_some_and(|s| {
-                            s.len() == 64
-                                && s.bytes()
-                                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                        }))
-            })
+            .is_some_and(|(op, test)| qualified(test) && flow_binding::valid(op))
 }
 
 #[path = "../trace/loop_binding.rs"]
@@ -184,7 +181,11 @@ fn bounded_loop(d: &Value, row: &str) -> bool {
             .strip_suffix(" |")
             .and_then(|r| r.rsplit_once(" | "))
             .and_then(|(_, op)| op.split_once('='))
-            .is_some_and(|(op, t)| qualified(t) && loop_binding::survivors(op).is_some())
+            .is_some_and(|(op, t)| {
+                qualified(t)
+                    && loop_binding::survivors(op).is_some()
+                    && loop_binding::matches_exit(d["id"].as_str().unwrap_or_default(), op, t)
+            })
 }
 
 fn single_binding(d: &Value) -> bool {
@@ -205,7 +206,14 @@ fn binding(d: &Value, row: &str) -> bool {
             let Some(arms) = d["alternatives"].as_array().filter(|a| a.len() >= 2) else {
                 return false;
             };
-            vec!["redirect"; arms.len()]
+            vec![
+                if arm_value::replacements(d).is_some() {
+                    "arm-value"
+                } else {
+                    "redirect"
+                };
+                arms.len()
+            ]
         }
         "try_propagation" => vec!["reject", "accept"],
         "for_iteration" => vec!["omit"],
@@ -236,6 +244,7 @@ fn binding(d: &Value, row: &str) -> bool {
             return false;
         };
         let alternate = match *operation {
+            "redirect" if expected.len() > 2 => op == format!("previous/{slot}"),
             "invert" => [
                 "transition",
                 "second",
@@ -245,6 +254,10 @@ fn binding(d: &Value, row: &str) -> bool {
                 "sixth",
                 "seventh",
                 "eighth",
+                "ninth",
+                "tenth",
+                "eleventh",
+                "twelfth",
             ]
             .iter()
             .any(|name| op == format!("{name}/{slot}")),
@@ -285,6 +298,11 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(!binding(&dispatch, "| E | redirect/0=tests::zero |"));
     assert!(!binding(&dispatch, &full.replace("/1", "/0")));
     assert!(!binding(&dispatch, &full.replace("redirect", "invert")));
+    assert!(!binding(&dispatch, &full.replace("redirect", "previous")));
+    let three = serde_json::json!({"kind":"match","alternatives":["0","1","_"]});
+    let both = "| E | redirect/0=tests::zero, previous/1=tests::one, previous/2=tests::fallback |";
+    assert!(binding(&three, both));
+    assert!(!binding(&three, &both.replace("previous/2", "previous/1")));
     assert!(!binding(&guard, full));
     assert!(binding(&guard, "| E | gate/0=tests::matched |"));
     assert!(!binding(&guard, "| E | invert/0=tests::matched |"));
@@ -296,6 +314,14 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(binding(&pattern, "| E | gate/0=tests::matched |"));
     assert!(binding(&guard, "| E | second-gate/0=tests::matched |"));
     assert!(binding(&pattern, "| E | second-gate/0=tests::matched |"));
+    for name in ["ninth", "tenth", "eleventh", "twelfth"] {
+        assert!(binding(&boolean, &format!("| E | {name}/0=tests::later |")));
+        assert!(!binding(
+            &pattern,
+            &format!("| E | {name}-gate/0=tests::later |")
+        ));
+    }
+    assert!(!binding(&boolean, "| E | thirteenth/0=tests::later |"));
     let fallback = serde_json::json!({"kind":"let_else"});
     for name in ["third", "fourth", "fifth", "sixth", "seventh", "eighth"] {
         assert!(binding(&boolean, &format!("| E | {name}/0=tests::later |")));
@@ -321,6 +347,12 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(binding(&site, valid));
     let flow = "| E | propagate=tests::pass |";
     assert!(propagation(&site, flow));
+    assert!(propagation(&site, "| E | exit-propagate=tests::pass |"));
+    assert!(!propagation(
+        &site,
+        "| E | exit-exit-propagate=tests::pass |"
+    ));
+    assert!(!propagation(&site, "| E | exit-later-123=tests::pass |"));
     assert!(!propagation(&site, "| E | later-123=tests::a |"));
     assert!(propagation(
         &site,
@@ -450,4 +482,16 @@ fn tier_a_source_bindings() {
         files.len(),
         ids.len() * 5
     );
+}
+
+#[test]
+fn arm_values_are_restricted_to_the_reviewed_operation() {
+    let mut d = serde_json::json!({"kind":"match","owner":"calibrate","location":{"file":"xtask/src/coverage.rs"},
+        "conditions":[{"source":"old"}],"alternatives":["Some (v)","None"]});
+    let row = "| E | arm-value/0=tests::some, arm-value/1=tests::none |";
+    assert!(binding(&d, row));
+    assert!(!binding(&d, &row.replace("arm-value/1", "redirect/1")));
+    assert!(!binding(&d, &row.replace("arm-value/1", "arm-value/0")));
+    d["conditions"][0]["source"] = Value::from("different");
+    assert!(!binding(&d, row));
 }

@@ -4,6 +4,8 @@
 use super::check::classify;
 use serde_json::Value;
 use std::collections::BTreeSet;
+#[path = "domains.rs"]
+mod domains;
 #[path = "receipts.rs"]
 mod receipts;
 #[path = "reuse.rs"]
@@ -321,6 +323,7 @@ fn audit_all() {
     let decisions = inv["decisions"].as_array().unwrap();
     let records = review["records"].as_array().unwrap();
     assert_eq!(records.len(), decisions.len());
+    domains::audit(&inv, &review, &runs);
     let mut report = String::from("id\twork\tcontrols\tdebug_missing\trelease_missing\n");
     let mut plan =
         String::from("id\towner\tprofile\tstate\tneeded\tproposed_events\tobserved_leads\n");
@@ -409,7 +412,11 @@ fn audit_all() {
             ));
         }
     }
-    assert_eq!(review["individual_gap_counts"]["tooling"], open);
+    let counts = review["individual_gap_counts"].as_object().unwrap();
+    assert_eq!(
+        counts.get("tooling"),
+        (open > 0).then(|| serde_json::json!(open)).as_ref()
+    );
     for (i, run) in runs.iter().enumerate() {
         assert!(seen[i] > 0);
         assert_eq!(seen[i], run["rows"].as_object().unwrap().len());

@@ -3,8 +3,41 @@ mod tests_workloads {
     use super::*;
     use crate::serialization_scale::offline_tools::{script, setup};
 
+    fn month_csv(digest: &str) -> String {
+        let mut csv = HEADER.to_owned();
+        for day in 1..=31 {
+            let rev = if day == 31 { 93 } else { day * 3 + 2 };
+            let lost = matches!(day, 7 | 14 | 21 | 28);
+            let shipped = if lost { String::new() } else { rev.to_string() };
+            let gap = i32::from(day != 31);
+            csv.push_str(&format!(
+                "\n{day},{},{rev},{shipped},{rev},{gap},4096,0,0,1,0,1,1,1,{digest}",
+                rev + gap
+            ));
+        }
+        csv
+    }
+
+    #[test]
+    fn only_the_final_export_must_be_read_only() {
+        let csv = month_csv(&"a".repeat(64)).replacen(",4096,0,0,1,0,", ",4096,7,0,1,0,", 1);
+        assert!(observations(&csv).is_ok());
+        let written = csv.replace("31,93,93,93,93,0,4096,0,", "31,93,93,93,93,0,4096,7,");
+        assert_eq!(
+            observations(&written).unwrap_err().to_string(),
+            "final shipment unexpectedly wrote the primary"
+        );
+    }
+
     #[test]
     fn changed_copy_blocks_the_month_after_seed_and_retires_local_state() {
+        changed_copy(false);
+    }
+    #[test]
+    fn changed_copy_and_failed_retirement_preserve_both_diagnostics() {
+        changed_copy(true);
+    }
+    fn changed_copy(still_present: bool) {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "month-copy").unwrap();
         let root = tmp.path();
         let context = setup(
@@ -32,7 +65,9 @@ esac
             r#"
 case "$1" in
 image) echo "$4" ;;
-run|volume|rm|ps) exit 0 ;;
+run|volume) exit 0 ;;
+rm) echo "$3" > "$FIXTURES/removed" ;;
+ps) if test -e "$FIXTURES/still-present";then cat "$FIXTURES/removed";fi ;;
 cp) printf changed > "$3" ;;
 exec)
   case "$3" in
@@ -44,6 +79,9 @@ exec)
 esac
 "#,
         );
+        if still_present {
+            fs::write(bin.join("still-present"), "").unwrap();
+        }
         let output = root.join("out");
         let err = run(
             &context,
@@ -53,11 +91,17 @@ esac
                 source: "HEAD".into(),
             },
         )
-        .unwrap_err();
-        assert_eq!(err.to_string(), "Linux retained executable mismatch");
+        .err()
+        .map(|e| e.to_string());
+        let message = if still_present {
+            "Linux retained executable mismatch; private Docker resource still exists"
+        } else {
+            "Linux retained executable mismatch"
+        };
+        assert_eq!(err.as_deref(), Some(message));
         let report = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(report["verified"], false);
-        assert_eq!(report["docker"]["cleanup_verified"], true);
+        assert_eq!(report["docker"]["cleanup_verified"], !still_present);
         assert_eq!(report["file_identity"], "1".repeat(32));
         assert!(!output.join("client-credentials/key.der").exists());
         assert_eq!(fs::read(output.join("primary.wdb")).unwrap(), b"source");
@@ -101,18 +145,8 @@ cp "$FIXTURES/app" "$2/release/examples/live_month"
         fs::write(bin.join("snapshot"), [b'x'; 4096])?;
         let digest = sha(&bin.join("snapshot"))?;
         fs::write(bin.join("hash"), &digest)?;
-        let mut csv = HEADER.to_owned();
-        for day in 1..=31 {
-            let rev = if day == 31 { 93 } else { day * 3 + 2 };
-            let lost = matches!(day, 7 | 14 | 21 | 28);
-            let shipped = if lost { String::new() } else { rev.to_string() };
-            let gap = i32::from(day != 31);
-            csv.push_str(&format!(
-                "\n{day},{},{rev},{shipped},{rev},{gap},4096,0,0,1,0,1,1,1,{digest}",
-                rev + gap
-            ));
-        }
-        fs::write(bin.join("month"), csv)?;
+        let csv = month_csv(&digest);
+        fs::write(bin.join("month"), &csv)?;
         script(
             &bin.join("app"),
             r#"
@@ -167,6 +201,13 @@ esac
         assert!(result.is_ok(), "{result:?}");
         let evidence = crate::delivery::read_json(&output.join("evidence.json"))?;
         assert_eq!(evidence["offline_fixture"], true);
+        for label in ["linux-cli-after", "linux-driver-after"] {
+            let commands = evidence["commands"].as_array().unwrap();
+            assert_eq!(
+                commands.iter().filter(|row| row["name"] == label).count(),
+                1
+            );
+        }
         assert_eq!(evidence["month"]["lost_reply_days"], json!([7, 14, 21, 28]));
         assert_eq!(evidence["reopened_receipt"]["revision"], 93);
         assert_eq!(evidence["reopened_receipt"]["digest"], digest);
@@ -174,6 +215,15 @@ esac
         assert_eq!(evidence["docker"]["cleanup_verified"], true);
         assert!(!output.join("client-credentials/key.der").try_exists()?);
         assert_eq!(sha(&output.join("selected-follower.wdb"))?, digest);
+        assert!(observations(&csv).is_ok());
+        let writing = csv.replace("31,93,93,93,93,0,4096,0,", "31,93,93,93,93,0,4096,1,");
+        assert_eq!(
+            observations(&writing)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("final shipment unexpectedly wrote the primary")
+        );
         Ok(())
     }
 }

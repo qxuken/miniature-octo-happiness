@@ -1,7 +1,7 @@
 //! Replay individual changes against exact unit tests in a disposable checkout.
 //! This is separate from source observations and the ordinary mutation registry.
 use super::scope::{Scope, host, quota_module, scope};
-use super::{Edits, TARGETS, copy_sources, span};
+use super::{Edits, TARGETS, copy_replay_sources, span};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -13,16 +13,28 @@ use std::{
 };
 use syn::visit::Visit;
 
+#[path = "arm_value.rs"]
+mod arm_value;
+#[path = "changed.rs"]
+mod changed;
+#[path = "costs.rs"]
+mod costs;
 #[path = "diagnostics.rs"]
 mod diagnostics;
+#[path = "flow_binding.rs"]
+pub(super) mod flow_binding;
 #[path = "loop_binding.rs"]
 pub(super) mod loop_binding;
 #[path = "loops.rs"]
 mod loops;
+#[path = "probe_guards.rs"]
+mod probe_guards;
 #[path = "propagation.rs"]
 mod propagation;
 #[path = "redirect.rs"]
 mod redirect;
+#[path = "supervisor_clock.rs"]
+mod supervisor_clock;
 
 fn profile() -> &'static str {
     if cfg!(debug_assertions) {
@@ -144,6 +156,32 @@ fn witness_search_keeps_one_contract_and_stops_at_the_first_full_result() {
 
 const RESOURCE: &str = "tools/resource-envelope/src/";
 
+// After writer.join() and stop.store(), the original error is either
+// resumed or suppressed. No control changes a join, stop or barrier.
+fn writer_error(d: &Value) -> bool {
+    d["location"]["file"] == "tools/soak/src/main.rs"
+        && d["location"]["line"] == 244
+        && d["owner"] == "main"
+        && matches!(
+            (d["kind"].as_str(), d["conditions"][0]["source"].as_str()),
+            (Some("if"), Some("let Err(panic) = result")) | (Some("pattern_test"), Some("result"))
+        )
+}
+
+// Keep raw memory checks and worker synchronization intact in all families.
+fn protected_region(d: &Value) -> bool {
+    let loc = &d["location"];
+    let line = loc["line"].as_u64().unwrap();
+    match loc["file"].as_str().unwrap() {
+        "probe/rust/src/lib.rs" => protected_probe_site(d),
+        // Exercise the CLI switches without omitting a worker join.
+        "tools/atomic-model/src/main.rs" => d["kind"] == "for_iteration",
+        "tools/soak/src/main.rs" => (194..=251).contains(&line) && !writer_error(d),
+        "tools/resource-envelope/src/compound.rs" => matches!(line,823..=846 | 884..=889),
+        _ => false,
+    }
+}
+
 fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
     // This test re-executes the test binary. A mutation in the child is
     // invisible in the parent transcript and cannot identify its assertion.
@@ -153,10 +191,118 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
     if !test.contains("::") {
         return false;
     }
+    if file == "fuzz/src/foreign.rs" {
+        return target == super::FUZZ
+            && owner == "ffi_ops"
+            && test == "foreign::tests_local::owner_lifecycle_and_exact_operation_trace";
+    }
+    // A redirected collision arm can produce a guard without a directory.
+    // Only fixtures that virtualize *both* acquisition and drop may run it.
+    if file == "fuzz/src/snapshot.rs" && owner == "new" {
+        return target == super::FUZZ
+            && matches!(
+                test,
+                "snapshot::tests_local::only_a_name_collision_allows_a_retry"
+                    | "snapshot::tests_local::denied_creation_returns_no_directory_to_retire"
+            );
+    }
+    if file == "tests/support/mod.rs" {
+        return target == super::FUZZ
+            && owner == "read"
+            && test
+                == "values::support::tests_local::logical_reader_returns_all_eight_exact_variants";
+    }
+    if file == super::REPLACEMENT {
+        return target == super::FUZZ
+            && owner == "publish"
+            && test
+                == "namespace::replacement::tests::namespace_publication_stops_at_each_failed_barrier";
+    }
+    if file == "tests/support/allocator.rs" {
+        return target == "weekend-resource-envelope::weekend-compound-resource"
+            && owner == "check"
+            && test == "allocator::tests_local::safe_request_table";
+    }
+    if file == "tools/quota/windows_identity.rs" {
+        return cfg!(unix)
+            && matches!(
+                (target, test),
+                (
+                    "xtask::xtask",
+                    "windows_quota::identity::tests_local::offline_identity"
+                ) | (
+                    "weekend-resource-envelope::weekend-compound-resource",
+                    "space::quota_token::identity::tests_local::offline_identity"
+                )
+            );
+    }
+    if file == "tools/sqlite-baseline/src/arrivals.rs" && owner == "begin" {
+        match target {
+            "xtask::xtask"
+                if test
+                    == "sqlite_baseline::arrivals::tests_local::delays_only_before_the_deadline" =>
+            {
+                return true;
+            }
+            "weekend-sqlite-baseline::sqlite-comparator"
+            | "weekend-sqlite-baseline::weekend-sqlite-baseline"
+                if test == "arrivals::tests_local::delays_only_before_the_deadline" =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+    }
     match target {
+        "weekend-atomic-model::weekend-atomic-model" => {
+            if owner == "main" {
+                return file == "tools/atomic-model/src/main.rs"
+                    && matches!(
+                        test,
+                        "tests_local::shared_release"
+                            | "tests_local::dispatch_rollback_control"
+                            | "tests_local::dispatch_handle_mode"
+                            | "tests_local::dispatch_reservation_control"
+                            | "tests_local::dispatch_unknown_mode"
+                            | "tests_local::relaxed_release_fails_visibility_check"
+                    );
+            }
+            if owner == "check" {
+                return file == "tools/atomic-model/src/ffi.rs"
+                    && test == "ffi::tests_local::refund_and_release_after_quiescence";
+            }
+            test.split("::").any(|part| part == "tests_local")
+                && matches!(
+                    (file, owner),
+                    ("tools/atomic-model/src/main.rs", "drop_owner")
+                        | ("tools/atomic-model/src/ffi.rs", "reserve")
+                )
+        }
+        "weekend-atomic-model::budget" => {
+            test.starts_with("tests_local::")
+                && file == "tools/atomic-model/src/budget.rs"
+                && (matches!(owner, "admit" | "usage")
+                    || (owner == "main" && test == "tests_local::competing_reservations"))
+        }
         "weekend-replicate::live_month" => {
-            file == "apps/weekend-replicate/examples/live_month/native.rs"
-                && test.starts_with("native::tests_local::")
+            (file == "apps/weekend-replicate/examples/live_month.rs"
+                && owner == "main"
+                && test == "tests_local::entry_records_the_native_error_and_only_then_exits")
+                || file == "apps/weekend-replicate/examples/live_month/native.rs"
+                    && test.starts_with("native::tests_local::")
+        }
+        "weekend-db::native_quota" => {
+            file == "tools/quota/fixture.rs" && test.starts_with("p::tests_local::")
+        }
+        "weekend-db::native_faults" => {
+            file == "examples/native_faults.rs"
+                && matches!(owner, "fill" | "run")
+                && test.starts_with("sim::tests_local::")
+        }
+        "weekend-db::storage_lifecycle" => {
+            file == "examples/storage_lifecycle.rs"
+                && owner == "main::verify"
+                && test == "tests_local::current_and_retained_payloads"
         }
         "weekend-db::recovery_scale" => {
             file == "examples/recovery_scale.rs"
@@ -167,7 +313,30 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 && owner == "main"
                 && test == "tests_local::consumer_round_trip"
         }
+        "monthly-workload::monthly-workload" => {
+            (file == "tools/monthly_workload.rs" && test.starts_with("tests_local::"))
+                || (file == "examples/support/study.rs"
+                    && owner == "resolve_goal"
+                    && test == "tests_local::review_checks_the_goal_before_writing")
+        }
+        "weekend-serialization-scale::cache-forks" => {
+            file == "tools/serialization-scale/examples/cache-forks.rs"
+                && test.starts_with("tests_local::")
+        }
         "weekend-native-soak::weekend-native-soak" => {
+            if test.starts_with("tests_local::") {
+                return file == "tools/soak/src/main.rs"
+                    && matches!(
+                        owner,
+                        "payload"
+                            | "read_record"
+                            | "record"
+                            | "verify"
+                            | "verify_rows"
+                            | "main"
+                            | "check_refusal"
+                    );
+            }
             file == "tools/soak/src/main.rs"
                 && test.starts_with("tests::")
                 && matches!(
@@ -180,13 +349,36 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         }
         "weekend-db::typed" => {
             file == "examples/support/users.rs"
+                && (test.starts_with("tests_local::") || test.starts_with("users::tests_local::"))
+        }
+        "weekend-probe::weekend_probe" => {
+            // The read fixtures may only reject a successful handle or
+            // type binding. The site filter below excludes every other
+            // read operation, including buffer size and pointer checks.
+            if owner == "wp_read_bytes" {
+                return file == "probe/rust/src/lib.rs"
+                    && matches!(
+                        test,
+                        "tests_local::read_sizes_busy_close_and_release_obey_the_handle_contract"
+                            | "tests_local::empty_keys_and_empty_bytes_have_distinct_null_and_length_rules"
+                    );
+            }
+            file == "probe/rust/src/lib.rs"
+                && test.starts_with("tests_local::")
                 && matches!(
-                    test,
-                    "tests_local::versions_and_lookup_survive_migration"
-                        | "tests_local::email_collision_aborts_the_whole_draft"
+                    owner,
+                    "wp_clone"
+                        | "wp_map_set"
+                        | "wp_map_get"
+                        | "wp_make"
+                        | "wp_list_get"
+                        | "wp_list_push"
                 )
         }
         "weekend-db::study_progress" | "weekend-db::crdt_policy_migration" => {
+            if target == "weekend-db::study_progress" && file == "examples/support/study.rs" {
+                return test == "tests_local::review_rejects_stale_goal";
+            }
             if target == "weekend-db::crdt_policy_migration" && test.starts_with("tests_handoff::")
             {
                 return matches!(
@@ -200,6 +392,11 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             ) && owner != "exchange"
                 && test == "tests_local::convergence_scenario"
         }
+        super::BUILD_DRIVER => {
+            file == "tools/resource-envelope/build.rs"
+                && owner == "main"
+                && test == "archived::legacy_hook_only_for_the_archived_source"
+        }
         "weekend-resource-envelope::weekend-compound-resource"
         | "weekend-resource-envelope::weekend-resource-envelope" => {
             file.starts_with(RESOURCE) && test.split("::").any(|part| part == "tests_local")
@@ -209,8 +406,15 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         }
         "weekend-db-fuzz::weekend_db_fuzz" => {
             (file.starts_with("fuzz/src/") && !file.ends_with("/foreign.rs"))
+                || (file == super::PEER_PROTOCOL && test.starts_with("peer::tests_local::"))
                 || (file.starts_with(super::DERIVES) && test.starts_with("derive::"))
                 || (file.starts_with(super::COORD) && test.starts_with("coordinator::protocol::"))
+                || (file == "apps/write-coordinator/src/native/sequenced.rs"
+                    && test
+                        == "coordinator::tests_local::an_older_command_retires_after_two_distinct_receipts")
+                || (file == "examples/support/study.rs"
+                    && owner == "resolve_goal"
+                    && test == "peer::tests_local::review_checks_the_goal_before_writing")
         }
         "typed-renamed-consumer::typed-renamed-consumer" => {
             file == "crates/weekend-db-typed/tests/renamed/src/main.rs"
@@ -221,7 +425,11 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         }
         "replica-progress-fixture::replica-progress-fixture" => {
             file == "tools/replica-progress-fixture/src/main.rs"
-                && test == "tests_local::current_and_retained_rows"
+                && matches!(
+                    test,
+                    "tests_local::current_and_retained_rows"
+                        | "tests_local::all_commands_have_distinct_effects"
+                )
         }
         "weekend-sqlite-baseline::weekend-sqlite-baseline" => {
             file == "tools/sqlite-baseline/src/main.rs"
@@ -232,10 +440,29 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             owner != "items"
                 && file.starts_with("tools/sqlite-baseline/src/")
                 && (test.starts_with("tests::")
+                    || (matches!(
+                        file,
+                        "tools/sqlite-baseline/src/sqlite.rs"
+                            | "tools/sqlite-baseline/src/workload.rs"
+                    ) && test.starts_with("tests_local::sqlite_"))
                     || (file != "tools/sqlite-baseline/src/arrivals.rs"
                         && test == "sim::exact_history_and_samples_with_and_without_pacing"))
         }
         "xtask::xtask" => {
+            if cfg!(unix) && file == "xtask/src/main.rs" && matches!(owner, "main" | "execute") {
+                return test == "tests_local::dry_run_dispatch_reports_only_failed_commands";
+            }
+            if file == "tools/sqlite-baseline/src/workload.rs" {
+                return owner == "expected"
+                    && test
+                        == "sqlite_baseline::tests_local::retained_workload_digest_covers_final_and_inherited_values";
+            }
+            if file == "xtask/src/main.rs"
+                && owner == "command"
+                && test == "tests_local::build_command_keeps_requested_flags_and_order"
+            {
+                return true;
+            }
             let Some(module) = file
                 .strip_prefix("xtask/src/")
                 .and_then(|n| n.split(['/', '.']).next())
@@ -283,6 +510,13 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                         .starts_with("maintenance_space::native::tests_local::offline_ballast_");
             }
             if file == "xtask/src/supervise.rs" {
+                if matches!(owner, "exited" | "signal" | "new" | "drop") {
+                    return test
+                        == "supervise::unix::tests_local::offline_signal_registration_and_status";
+                }
+                if test.starts_with("supervise::tests_local::offline_cli_") {
+                    return matches!(owner, "cli" | "table_cli" | "write_response");
+                }
                 if test.starts_with("supervise::unix::tests_local::") {
                     return matches!(
                         owner,
@@ -436,8 +670,10 @@ struct Case {
 
 // One selector per process. Discovery may try alternative occurrences.
 // A pin must name exactly one of the selectors allowed for its operand.
-fn operators(first: &str) -> impl Iterator<Item = &str> {
+fn operators(first: &str, width: usize) -> impl Iterator<Item = &str> {
     let alternatives: &[&str] = match first {
+        // Two-arm matches have the same successor and predecessor.
+        "redirect" if width >= 3 => &["previous"],
         "invert" => &[
             "transition",
             "second",
@@ -447,6 +683,10 @@ fn operators(first: &str) -> impl Iterator<Item = &str> {
             "sixth",
             "seventh",
             "eighth",
+            "ninth",
+            "tenth",
+            "eleventh",
+            "twelfth",
         ],
         "gate" => &[
             "second-gate",
@@ -468,6 +708,7 @@ fn selector(change: &str, slot: usize) -> usize {
     let tag = match change {
         // Preserve the original two selectors in the high bits.
         "transition" => 8,
+        "previous" => 9,
         "second" | "second-gate" => 4,
         "third" | "third-gate" => 5,
         "fourth" | "fourth-gate" => 6,
@@ -475,6 +716,10 @@ fn selector(change: &str, slot: usize) -> usize {
         "sixth" | "sixth-gate" => 2,
         "seventh" | "seventh-gate" => 3,
         "eighth" | "eighth-gate" => 7,
+        "ninth" => 10,
+        "tenth" => 11,
+        "eleventh" => 12,
+        "twelfth" => 13,
         _ => 0,
     };
     slot | (tag << shift)
@@ -558,21 +803,185 @@ fn single_binding(d: &Value) -> bool {
     })
 }
 
+fn platform_witness(d: &Value) -> Option<&'static str> {
+    if d["target"] == "weekend-resource-envelope::weekend-compound-resource"
+        && d["location"]["file"] == "tools/resource-envelope/src/compound.rs"
+        && d["owner"] == "faults"
+        && d["location"]["line"] == 864
+        && d["kind"] == "if"
+        && d["conditions"][0]["source"] == r#"name == "allocation""#
+    {
+        return Some("tiny_faults::tests_local::archived_caller_arms_only_the_allocation_commit");
+    }
+    if d["target"] == super::FUZZ
+        && d["location"]["file"] == "fuzz/src/crash.rs"
+        && d["owner"] == "commit_crash"
+        && d["location"]["line"] == 322
+        && d["kind"] == "let_else"
+    {
+        return Some(
+            "crash::tests_local::barrier_count_requires_three_syncs_before_fault_selection",
+        );
+    }
+    if d["target"] == "xtask::xtask"
+        && d["location"]["file"] == "xtask/src/main.rs"
+        && d["owner"] == "execute"
+        && d["location"]["line"] == 400
+        && matches!(d["kind"].as_str(), Some("if" | "pattern_test"))
+    {
+        return Some("tests_local::offline_guest_dispatch_returns_before_normal_commands");
+    }
+    if d["target"] == "xtask::xtask"
+        && d["location"]["file"] == "xtask/src/supervise.rs"
+        && d["owner"] == "execute_with"
+        && matches!(d["location"]["line"].as_u64(), Some(979 | 982 | 987))
+    {
+        return Some(
+            "supervise::unix::tests_local::setup_transcript_preserves_session_and_limit_order",
+        );
+    }
+    if d["target"] != "xtask::xtask"
+        || d["kind"] != "if"
+        || !matches!(
+            d["conditions"][0]["source"].as_str()?,
+            r#"cfg!(target_os = "linux")"# | r#"cfg!(target_os = "macos")"#
+        )
+    {
+        return None;
+    }
+    match (d["location"]["file"].as_str()?, d["owner"].as_str()?) {
+        ("xtask/src/resource_campaign.rs", "worker") => Some(
+            "resource_campaign::reply::tests_local::offline_worker_selects_filesystem_and_linker_flags",
+        ),
+        ("xtask/src/study_upgrade.rs", "worker") => {
+            Some("study_upgrade::tests_local::offline_worker_selects_the_filesystem_command")
+        }
+        ("xtask/src/serialization_scale.rs", "workload") => Some(
+            "serialization_scale::tests_workloads::offline_worker_selects_the_filesystem_command",
+        ),
+        _ => None,
+    }
+}
+
+fn native_witness(d: &Value) -> Option<&'static str> {
+    if d["target"] != "xtask::xtask" {
+        return None;
+    }
+    let file = d["location"]["file"].as_str()?;
+    let owner = d["owner"].as_str()?;
+    match (file, owner, d["kind"].as_str()?) {
+        ("xtask/src/maintenance_space.rs", "errno", "match") => {
+            Some("maintenance_space::error_codes_distinguish_capacity_and_individual_quota")
+        }
+        ("xtask/src/windows_volume.rs", "bytes", "match") => {
+            Some("windows_volume::capacity_selects_exact_append_and_maintenance_image_sizes")
+        }
+        ("xtask/src/soak.rs", "block_size", "if") => {
+            Some("soak::only_an_existing_path_supplies_a_positive_block_size")
+        }
+        ("xtask/src/faults.rs", "macos_filesystem", "if") => {
+            Some("faults::only_an_existing_local_apfs_path_is_admitted")
+        }
+        ("xtask/src/macos_volume.rs", "stat", "if") => {
+            Some("macos_volume::host_statistics_require_a_successful_query")
+        }
+        ("xtask/src/monthly_workload.rs", "physical_space", "if") => {
+            Some("monthly_workload::free_space_requires_a_successful_query")
+        }
+        ("xtask/src/monthly_workload.rs", "child_max_rss_bytes", "if") => {
+            Some("monthly_workload::child_usage_requires_a_successful_query_and_scales_once")
+        }
+        _ => None,
+    }
+}
+
+fn pending_writer(d: &Value) -> bool {
+    d["target"] == "weekend-resource-envelope::weekend-compound-resource"
+        && d["location"]["file"] == "tools/resource-envelope/src/compound.rs"
+        && d["location"]["line"] == 839
+        && d["owner"] == "faults"
+        && d["kind"] == "if"
+        && d["conditions"][0]["source"] == "db.requires_recovery()"
+}
+
+fn cfg_list(d: &Value) -> bool {
+    d["location"]["file"] == "tools/decision-inventory/src/main.rs"
+        && d["owner"] == "cfg_value"
+        && d["kind"] == "try_propagation"
+        && d["conditions"][0]["source"]
+            == "list\n                .parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)\n                .ok()"
+}
+
 fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'static str, usize)> {
+    if let Some(op) = super::allocator_inputs::edit(site, d, e) {
+        return Some(op);
+    }
+    if probe_guards::fixture(d).is_some() {
+        return Some(probe_guards::edit(site, d, e));
+    }
     let inputs = d["conditions"].as_array().unwrap();
     let first = span(&inputs[0]);
-    // Generic serde visitors may borrow their error type from the input.
-    if d["owner"]
-        .as_str()
-        .unwrap()
-        .split("::")
-        .any(|s| matches!(s, "visit_map" | "visit_seq"))
+    if d["kind"] == "if" && super::sync_inputs::fixture(d).is_some() {
+        // Only stop early. A real stop must never be hidden from the reader.
+        assert_eq!(inputs[0]["source"], "stop.load(Ordering::Acquire)");
+        e.surround(
+            first,
+            "((".into(),
+            &format!(") || crate::__changes::selected({site},0))"),
+        );
+        return Some(("invert", 1));
+    }
+    if pending_writer(d) {
+        // After the release message only suppress a rejected commit.
+        // Never initiate one, change the channels or omit a join.
+        e.surround(
+            first,
+            "(".into(),
+            &format!(" && !crate::__changes::selected({site},0))"),
+        );
+        return Some(("invert", 1));
+    }
+    if native_witness(d).is_some() {
+        assert_eq!(inputs.len(), 1);
+        let condition = inputs[0]["source"].as_str().unwrap();
+        if condition != r#"cfg!(target_os = "macos")"# {
+            assert!(matches!(
+                condition,
+                "status != 0"
+                    | "unsafe { libc::statfs(name.as_ptr(), result.as_mut_ptr()) } != 0"
+                    | "unsafe { libc::statfs(path.as_ptr(), stat.as_mut_ptr()) } != 0"
+            ));
+            // Short circuit real failures. Only reject a successful call.
+            e.surround(
+                first,
+                "((".into(),
+                &format!(") || crate::__changes::selected({site},0))"),
+            );
+            return Some(("invert", 1));
+        }
+    }
+    // A visitor's error can borrow from the input. Boolean controls and
+    // binding gates operate after decoding and need no 'static error type.
+    if d["kind"] == "try_propagation"
+        && d["owner"]
+            .as_str()
+            .unwrap()
+            .split("::")
+            .any(|s| matches!(s, "visit_map" | "visit_seq"))
     {
         return None;
     }
     match d["kind"].as_str().unwrap() {
         "try_propagation" => {
-            if has_error {
+            if has_error && cfg_list(d) {
+                e.surround(
+                    first.clone(),
+                    format!(
+                        "crate::tests_local::previous_args(|| crate::__changes::selected({site},1),"
+                    ),
+                    ")",
+                );
+            } else if has_error {
                 e.surround(
                     first.clone(),
                     "{use crate::__changes::Accept as _; (&mut crate::__changes::Check(Some("
@@ -661,18 +1070,28 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
             Some("tools/replica-progress-fixture/src/")
         }
         "weekend-replicate::live_month" => Some("apps/weekend-replicate/examples/"),
+        "monthly-workload::monthly-workload" => Some("tools/monthly_workload.rs"),
+        "weekend-serialization-scale::cache-forks" => Some("tools/serialization-scale/examples/"),
         "weekend-native-soak::weekend-native-soak" => Some("tools/soak/src/"),
+        "weekend-atomic-model::weekend-atomic-model" | "weekend-atomic-model::budget" => {
+            Some("tools/atomic-model/src/")
+        }
         "weekend-serialization-scale::weekend-serialization-scale" => {
             Some("tools/serialization-scale/src/")
         }
+        "weekend-db::native_quota" => Some("tools/quota/fixture.rs"),
         "private-rust-consumer::private-rust-consumer"
+        | "weekend-db::native_faults"
+        | "weekend-db::storage_lifecycle"
         | "weekend-db::recovery_scale"
         | "weekend-db::typed"
         | "weekend-db::study_progress"
         | "weekend-db::crdt_policy_migration" => Some("examples/"),
+        "weekend-probe::weekend_probe" => Some("probe/rust/src/"),
         "xtask::xtask" => Some("xtask/src/"),
         "weekend-resource-envelope::weekend-compound-resource"
         | "weekend-resource-envelope::weekend-resource-envelope" => Some(RESOURCE),
+        super::BUILD_DRIVER => Some("tools/resource-envelope/build.rs"),
         "weekend-decision-inventory::weekend-decision-inventory" => {
             Some("tools/decision-inventory/src/")
         }
@@ -683,12 +1102,59 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
     }
 }
 
+// The same included helper must be available in all three replay families.
+fn fixture_module(target: &str, prefix: &str, file: &str) -> bool {
+    file.starts_with(prefix)
+        || (target == "weekend-resource-envelope::weekend-compound-resource"
+            && file == "tests/support/allocator.rs")
+        || (cfg!(unix)
+            && file == "tools/quota/windows_identity.rs"
+            && matches!(
+                target,
+                "xtask::xtask" | "weekend-resource-envelope::weekend-compound-resource"
+            ))
+        || (target == super::FUZZ && super::fuzz_include(file))
+        || (target == "monthly-workload::monthly-workload" && file == "examples/support/study.rs")
+}
+
+fn protected_probe_site(d: &Value) -> bool {
+    let inputs = d["conditions"].as_array().unwrap();
+    if d["owner"] == "wp_read_bytes" {
+        // Only reject a handle or type binding. Any new operation in the
+        // reader, including a new let-else, needs a separate review.
+        return d["kind"] != "let_else"
+            || inputs.len() != 1
+            || !matches!(
+                inputs[0]["source"].as_str(),
+                Some("value.as_ref()" | "&value.node.data")
+            );
+    }
+    inputs
+        .iter()
+        .any(|c| c["source"].as_str().unwrap().contains("is_null"))
+}
+
+#[derive(Clone, Copy)]
+struct Focus<'a> {
+    open_only: bool,
+    names: Option<&'a BTreeSet<String>>,
+}
+impl Focus<'_> {
+    fn prioritize(self, mut tests: Vec<String>) -> Vec<String> {
+        if let Some(changes) = self.names {
+            tests.sort_by_key(|name| !changes.contains(name));
+        }
+        tests
+    }
+}
+
 fn prepare(
     copy: &Path,
     inventory: &Value,
     review: &Value,
     observations: &Value,
     target: &str,
+    focus: Focus<'_>,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
     let mut changes = BTreeMap::<&str, Edits>::new();
     let mut arms = BTreeMap::new();
@@ -701,10 +1167,19 @@ fn prepare(
     {
         let r = &review["records"][site];
         assert_eq!(r["id"], d["id"]);
-        if !scope().includes(r) {
+        let probe_test = probe_guards::fixture(d);
+        let stop = (d["kind"] == "if")
+            .then(|| super::sync_inputs::fixture(d))
+            .flatten();
+        if !scope().includes(r)
+            || (protected_region(d) && probe_test.is_none() && stop.is_none() && !pending_writer(d))
+        {
             continue;
         }
         if d["target"] != target || r["tooling_tier"] != "A" {
+            continue;
+        }
+        if focus.open_only && r["disposition"] != "G" {
             continue;
         }
         let pinned = required(r);
@@ -712,16 +1187,31 @@ fn prepare(
             continue;
         }
         let file = d["location"]["file"].as_str().unwrap();
-        // Keep the native status check in front of assume_init intact.
-        if (file == "xtask/src/soak.rs" && d["owner"] == "block_size")
-            || (file == "xtask/src/faults.rs"
-                && d["owner"] == "macos_filesystem"
-                && d["kind"] == "if")
-        {
-            assert!(pinned.is_none());
-            continue;
-        }
-        let allowed = |t: &str| eligible(target, file, d["owner"].as_str().unwrap(), t);
+        let native = stop
+            .or_else(|| native_witness(d))
+            .or_else(|| platform_witness(d));
+        let allowed = |t: &str| {
+            if let Some(expected) = super::allocator_inputs::fixture(d) {
+                return t == expected;
+            }
+            if let Some(expected) = native {
+                return t == expected;
+            }
+            if pending_writer(d) {
+                return t
+                    == "tiny_faults::tests_local::faults_recover_one_writer_and_keep_the_bookmark_across_all_eight_outcomes";
+            }
+            if cfg_list(d) {
+                return t == "tests_local::a_malformed_cfg_list_cannot_reuse_prior_arguments";
+            }
+            if let Some(expected) = probe_test {
+                return t == expected;
+            }
+            if writer_error(d) {
+                return t == "tests_local::second_writer_failure_resumes_after_both_commits";
+            }
+            eligible(target, file, d["owner"].as_str().unwrap(), t)
+        };
         let Some(hits) = observations["rows"][d["id"].as_str().unwrap()].as_object() else {
             assert!(pinned.is_none(), "lost observed site {}", d["id"]);
             continue;
@@ -739,7 +1229,8 @@ fn prepare(
                 continue;
             }
         }
-        let tests = leads(observations, id, None)
+        let tests = focus
+            .prioritize(leads(observations, id, None))
             .into_iter()
             .filter(|t| allowed(t))
             .take(ASSERTION_WITNESSES)
@@ -776,19 +1267,28 @@ fn prepare(
                     change
                 };
                 let change = pinned.as_ref().map_or(change, |entries| {
-                    operators(change)
+                    operators(change, width)
                         .find(|op| entries[slot].0 == format!("{op}/{slot}"))
                         .unwrap_or_else(|| panic!("unknown operator for {id} slot {slot}"))
                 });
-                let witnesses = if change == "redirect" {
-                    leads(observations, id, Some(&slot.to_string()))
+                let witnesses = if matches!(change, "redirect" | "previous" | "arm-value") {
+                    let mut names = leads(observations, id, Some(&slot.to_string()))
                         .into_iter()
                         .filter(|t| allowed(t))
-                        .collect::<Vec<_>>()
+                        .collect::<Vec<_>>();
+                    // Nested ledger tests also visit common syntax. Try the
+                    // scanner's own fixtures before truncating that list.
+                    if file == "tools/decision-inventory/src/main.rs" {
+                        names.sort_by_key(|t| !t.starts_with("tests_local::"));
+                    }
+                    focus.prioritize(names)
                 } else {
                     vec![]
                 };
-                if change == "redirect" && pinned.is_none() && witnesses.is_empty() {
+                if matches!(change, "redirect" | "arm-value")
+                    && pinned.is_none()
+                    && witnesses.is_empty()
+                {
                     continue;
                 }
                 cases.push(Case {
@@ -800,14 +1300,14 @@ fn prepare(
                         let (operator, test) = entries[slot];
                         assert_eq!(operator, format!("{change}/{slot}"));
                         assert!(allowed(test));
-                        if change == "redirect" {
+                        if matches!(change, "redirect" | "previous" | "arm-value") {
                             assert!(
                                 witnesses.iter().any(|w| w == test),
                                 "lost arm witness {test}"
                             );
                         }
                         vec![test.to_owned()]
-                    } else if change == "redirect" {
+                    } else if matches!(change, "redirect" | "arm-value") {
                         witnesses.into_iter().take(ASSERTION_WITNESSES).collect()
                     } else if change == "invert" || (change == "gate" && d["kind"] != "let_else") {
                         operand_tests(
@@ -840,7 +1340,9 @@ fn prepare(
             .unwrap();
         changes.entry(entry).or_default();
         if target == super::FUZZ {
-            changes.entry("fuzz/src/derive.rs").or_default();
+            for &(parent, _) in super::PRIVATE_IMPORTS {
+                changes.entry(parent).or_default();
+            }
         }
         let tests = cases
             .iter()
@@ -852,9 +1354,12 @@ fn prepare(
                 assert!(inventory["files"][f].is_string(), "untracked module {f}");
             }
             // A test may live in a different module from the operand it exercises.
-            for f in inventory["files"].as_object().unwrap().keys().filter(|p| {
-                p.starts_with(prefix) || (target == super::FUZZ && super::fuzz_include(p))
-            }) {
+            for f in inventory["files"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .filter(|p| fixture_module(target, prefix, p))
+            {
                 changes.entry(f).or_default();
             }
         }
@@ -870,7 +1375,7 @@ fn prepare(
             edits.visit_file(&tree);
             diagnostics::mark(&tree, &tests, &mut edits);
             if file != entry
-                && file != "fuzz/src/derive.rs"
+                && !super::private_importer(file)
                 && edits.wraps.is_empty()
                 && instrumented == src
             {
@@ -896,12 +1401,53 @@ fn prepare(
     (cases, originals)
 }
 
+// Resolve the executable from this invocation. An explicit Cargo build
+// target adds a directory level and can leave an older host binary behind.
+fn supervisor_executable(stdout: &[u8]) -> PathBuf {
+    let mut paths = std::str::from_utf8(stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| {
+            let v: Value = serde_json::from_str(line).unwrap();
+            if v["reason"] == "compiler-artifact"
+                && v["target"]["name"] == "xtask"
+                && v["target"]["kind"] == json!(["bin"])
+                && v["profile"]["test"] == false
+            {
+                v["executable"].as_str().map(PathBuf::from)
+            } else {
+                None
+            }
+        });
+    let path = paths.next().expect("missing xtask executable");
+    assert!(paths.next().is_none(), "ambiguous xtask executable");
+    path
+}
+
+#[test]
+fn supervisor_uses_the_single_reported_binary_even_with_an_explicit_target() {
+    let path = "out/aarch64-apple-darwin/debug/xtask";
+    let row = json!({"reason":"compiler-artifact","target":{"name":"xtask","kind":["bin"]},
+        "profile":{"test":false},"executable":path,"fresh":true});
+    let mut test = row.clone();
+    test["profile"]["test"] = json!(true);
+    test["executable"] = json!("out/debug/xtask");
+    let stream = format!("{test}\n{row}\n");
+    assert_eq!(
+        supervisor_executable(stream.as_bytes()),
+        PathBuf::from(path)
+    );
+    for invalid in [test.to_string(), format!("{stream}{row}")] {
+        assert!(std::panic::catch_unwind(|| supervisor_executable(invalid.as_bytes())).is_err());
+    }
+}
+
 fn build_tests(copy: &Path, build: &Path, manifest: &str, args: &[&str]) -> PathBuf {
     let mut cmd = Command::new("cargo");
     cmd.current_dir(copy)
         .env("CARGO_TARGET_DIR", build)
         .arg("test")
-        .args(super::features(manifest))
+        .args(super::features(manifest, args))
         .args([
             "--offline",
             "--locked",
@@ -947,14 +1493,16 @@ fn replay_reviewed() {
 }
 
 #[derive(Default)]
-struct Preview {
+struct Preview<'a> {
+    changed: Option<(&'a changed::Plan, &'a Value, &'a Value)>,
+    fresh: bool,
     target: Option<String>,
     file: Option<String>,
     owner: Option<String>,
     pinned_test: Option<String>,
 }
 
-impl Preview {
+impl Preview<'_> {
     fn matches(&self, case: &Case, decision: &Value) -> bool {
         self.pinned_test.as_ref().map_or(!case.required, |test| {
             case.required && case.tests.len() == 1 && case.tests[0] == *test
@@ -973,6 +1521,8 @@ impl Preview {
 #[test]
 fn preview_keeps_only_the_requested_open_group() {
     let group = Preview {
+        changed: None,
+        fresh: false,
         target: Some("a".into()),
         file: Some("f".into()),
         owner: Some("x".into()),
@@ -1014,7 +1564,15 @@ fn preview_keeps_only_the_requested_open_group() {
 #[test]
 #[ignore = "development preview only, never writes campaign evidence"]
 fn preview_open() {
-    preview_group(None);
+    preview_group(None, false);
+}
+
+#[test]
+#[ignore = "observe and preview a single edited target without campaign evidence"]
+fn preview_fixture() {
+    let pinned = std::env::var_os("WDB_PREVIEW_TEST").map(|v| v.into_string().unwrap());
+    assert!(pinned.as_ref().is_none_or(|s| !s.trim().is_empty()));
+    preview_group(pinned, true);
 }
 
 #[test]
@@ -1022,10 +1580,10 @@ fn preview_open() {
 fn preview_pinned() {
     let test = std::env::var("WDB_PREVIEW_TEST").expect("select a pinned test by its exact name");
     assert!(!test.trim().is_empty());
-    preview_group(Some(test));
+    preview_group(Some(test), false);
 }
 
-fn preview_group(pinned_test: Option<String>) {
+fn preview_group(pinned_test: Option<String>, fresh: bool) {
     let read = |name| std::env::var_os(name).map(|s| s.into_string().unwrap());
     let ledger = match read("WDB_PREVIEW_KIND").as_deref() {
         Some("propagation") => propagation::LEDGER,
@@ -1037,6 +1595,8 @@ fn preview_group(pinned_test: Option<String>) {
         false,
         ledger,
         Some(Preview {
+            changed: None,
+            fresh,
             target: read("WDB_PREVIEW_TARGET"),
             file: read("WDB_PREVIEW_FILE"),
             owner: read("WDB_PREVIEW_OWNER"),
@@ -1049,7 +1609,65 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
     run_campaign(reviewed_only, ledger, None);
 }
 
-fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
+fn preview_inputs(raw: &str) -> Vec<&str> {
+    let names = raw.split(',').collect::<Vec<_>>();
+    let mut unique = BTreeSet::new();
+    for name in &names {
+        assert!(
+            name.split("::")
+                .all(|part| !part.is_empty()
+                    && part.chars().all(|c| c.is_alphanumeric() || c == '_'))
+                && unique.insert(name),
+            "invalid or duplicate exact test name {name:?}"
+        );
+    }
+    names
+}
+
+#[test]
+fn preview_input_names_cannot_change_the_test_command() {
+    assert_eq!(preview_inputs("a::one,b::two"), ["a::one", "b::two"]);
+    for bad in ["", "--ignored", "a::", "a,,b", "a,a", "a, b", "x\ny"] {
+        assert!(std::panic::catch_unwind(|| preview_inputs(bad)).is_err());
+    }
+}
+
+// xtask resolves its compile-time manifest parent even for "supervise".
+// Each sequential pass recreates a clean copy at that same path. A shared
+// supervisor cannot point at a checkout removed by the preceding pass.
+fn workspaces(dir: &Path, suffix: &str, shared: bool) -> (PathBuf, PathBuf) {
+    let key = if shared { "-preview" } else { suffix };
+    (
+        dir.join(format!("checkout{key}")),
+        dir.join(format!("supervisor{key}")),
+    )
+}
+
+#[test]
+fn supervisor_manifest_parent_survives_fresh_preview_checkouts() {
+    let scratch = std::env::temp_dir().join(format!("r1-contracts-{}", std::process::id()));
+    fs::create_dir(&scratch).unwrap();
+    let built = std::sync::OnceLock::new();
+    let mut independent = BTreeSet::new();
+    for suffix in ["-assertions", "-loops", "-flow"] {
+        let (copy, build) = workspaces(&scratch, suffix, true);
+        fs::create_dir(&copy).unwrap();
+        let (manifest, supervisor) = built.get_or_init(|| (copy.join("xtask"), build.clone()));
+        assert_eq!(
+            manifest.parent().unwrap().canonicalize().unwrap(),
+            copy.canonicalize().unwrap()
+        );
+        assert_eq!(supervisor, &build);
+        let (own_copy, own_build) = workspaces(&scratch, suffix, false);
+        assert_ne!(copy, own_copy);
+        assert_ne!(build, own_build);
+        assert!(independent.insert(own_copy) && independent.insert(own_build));
+        fs::remove_dir(copy).unwrap();
+    }
+    fs::remove_dir(scratch).unwrap();
+}
+
+fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>) -> usize {
     let loops = ledger == loops::LEDGER;
     let flow = ledger == propagation::LEDGER || loops;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1057,13 +1675,46 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
         .canonicalize()
         .unwrap();
     let r1 = root.join("target/r1");
-    let inv = read(&r1.join("review/inventory.json"));
-    let review = read(&r1.join("review/review.json"));
-    let obs = read(
-        &r1.join("observed")
-            .join(profile())
-            .join("observations.json"),
-    );
+    let fresh = preview.as_ref().filter(|p| p.fresh);
+    let inputs;
+    let (changed, inv, review) =
+        if let Some((plan, inv, review)) = preview.as_ref().and_then(|p| p.changed) {
+            (Some(plan), inv, review)
+        } else {
+            inputs = (
+                read(&r1.join("review/inventory.json")),
+                read(&r1.join("review/review.json")),
+            );
+            (None, &inputs.0, &inputs.1)
+        };
+    let timing = preview.is_some() && std::env::var("WDB_PREVIEW_TIMINGS").as_deref() == Ok("1");
+    let selected = fresh.and_then(|p| {
+        let value = std::env::var_os("WDB_PREVIEW_INPUTS")?;
+        assert!(
+            p.pinned_test.is_none(),
+            "pinned previews require full observations"
+        );
+        Some(value.into_string().unwrap())
+    });
+    let open_only = selected.is_some() || changed.is_some_and(|p| p.open_only);
+    let focus = Focus {
+        open_only,
+        names: changed
+            .filter(|p| !p.incremental)
+            .and_then(|p| p.names.as_ref()),
+    };
+    let obs = match (fresh, changed) {
+        (_, Some(plan)) => plan.observation.clone(),
+        (Some(p), None) => super::observe(
+            Some(p.target.as_deref().expect("set WDB_PREVIEW_TARGET")),
+            &selected.as_deref().map(preview_inputs).unwrap_or_default(),
+        ),
+        (None, None) => read(
+            &r1.join("observed")
+                .join(profile())
+                .join("observations.json"),
+        ),
+    };
     assert_eq!(inv["source_set_sha256"], review["source_set_sha256"]);
     assert_eq!(inv["source_set_sha256"], obs["source"]);
     assert_eq!(obs["profile"], profile());
@@ -1073,6 +1724,17 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
         review["records"].as_array().unwrap().len()
     );
     assert_eq!(obs["host"], host());
+    // Both qualification profiles must rank propagation leads from the
+    // same debug observation. A fresh preview has only its local profile.
+    let debug =
+        (ledger == propagation::LEDGER && profile() == "release" && fresh.is_none()).then(|| {
+            let v = read(&r1.join("observed/debug/observations.json"));
+            assert_eq!(v["profile"], "debug");
+            for k in ["source", "probe", "host"] {
+                assert_eq!(v[k], obs[k], "debug observation {k}");
+            }
+            v
+        });
     let directory = scope().directory();
     let base = if preview.is_some() {
         r1.join(format!("{directory}-preview"))
@@ -1090,9 +1752,9 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
     } else {
         "-assertions"
     };
-    let copy = dir.join(format!("checkout{suffix}"));
+    let (copy, build) = workspaces(&dir, suffix, changed.is_some());
     fs::create_dir(&copy).unwrap();
-    copy_sources(&root, &copy);
+    copy_replay_sources(&root, &copy);
     let report = dir.join(match (flow, reviewed_only) {
         (_, true) if loops => "loops-reviewed.json",
         (_, false) if loops => "loops.json",
@@ -1112,9 +1774,20 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
             "{name}"
         );
     }
-    let build = dir.join(format!("supervisor{suffix}"));
-    assert!(
-        Command::new("cargo")
+    // The three changed-fixture passes run sequentially. Reuse their
+    // supervisor build only inside this profile's preview directory.
+    let build_supervisor = || {
+        // The measurement binary has a private build directory. Restore
+        // the original source before instrumenting any candidate tests.
+        let mut build = build.clone();
+        let source = copy.join("xtask/src/supervise.rs");
+        let original = (timing && cfg!(unix)).then(|| {
+            build = build.with_extension("timed");
+            let src = fs::read_to_string(&source).unwrap();
+            fs::write(&source, supervisor_clock::instrument(&src)).unwrap();
+            src
+        });
+        let output = Command::new("cargo")
             .current_dir(&copy)
             .args([
                 "build",
@@ -1122,14 +1795,25 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
                 "--offline",
                 "-p",
                 "xtask",
-                "--target-dir"
+                "--bin",
+                "xtask",
+                "--message-format=json-render-diagnostics",
+                "--target-dir",
             ])
             .arg(&build)
-            .status()
-            .unwrap()
-            .success()
-    );
-    let supervisor = build.join("debug/xtask");
+            .stderr(Stdio::inherit())
+            .output();
+        if let Some(src) = original {
+            fs::write(source, src).unwrap();
+        }
+        let output = output.unwrap();
+        assert!(output.status.success(), "xtask build failed");
+        supervisor_executable(&output.stdout)
+    };
+    let supervisor = match changed {
+        Some(plan) => plan.supervisor.get_or_init(build_supervisor).clone(),
+        None => build_supervisor(),
+    };
     let mut binaries = BTreeMap::new();
     let mut suites = vec![];
     for &(target, manifest, args) in TARGETS {
@@ -1140,16 +1824,25 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
         {
             continue;
         }
-        let instrument = if loops {
-            loops::prepare
+        let (mut cases, originals) = if loops {
+            loops::prepare(&copy, inv, review, &obs, target, focus)
         } else if flow {
-            propagation::prepare
+            propagation::prepare(
+                &copy,
+                inv,
+                review,
+                &obs,
+                target,
+                debug.as_ref().unwrap_or(&obs),
+                focus,
+            )
         } else {
-            prepare
+            prepare(&copy, inv, review, &obs, target, focus)
         };
-        let (mut cases, originals) = instrument(&copy, &inv, &review, &obs, target);
         if reviewed_only {
             cases.retain(|c| c.required);
+        } else if let Some(plan) = changed {
+            plan.select(&mut cases, review, ledger, target);
         } else if let Some(p) = &preview {
             cases.retain(|c| p.matches(c, &inv["decisions"][c.site]));
         }
@@ -1171,13 +1864,32 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
             format!("{:x}", Sha256::digest(fs::read(&exe).unwrap())),
             binaries[target]
         );
+        let costs = timing.then(|| {
+            let contract = suffix.trim_start_matches('-');
+            static RUN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            let run = RUN.get_or_init(|| {
+                let time = std::time::UNIX_EPOCH
+                    .elapsed()
+                    .unwrap_or_default()
+                    .as_nanos();
+                format!("{time}-{}", std::process::id())
+            });
+            let output = dir
+                .join("timings")
+                .join(run)
+                .join(target.replace("::", "--"))
+                .join(contract);
+            println!("trial timings {}", output.display());
+            costs::Costs::create(&output, target, contract, profile(), directory)
+        });
         let runner = Runner {
+            costs: costs.as_ref(),
             supervisor: &supervisor,
             exe: &exe,
             cwd: &copy,
             scratch: &copy,
         };
-        let measured = runner.exercise(&cases, &inv, flow);
+        let measured = runner.exercise(&cases, inv, flow);
         if flow {
             // Check return and iteration witnesses as soon as this target
             // completes, including when previewing only one pinned fixture.
@@ -1186,31 +1898,45 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
                 .map(|row| (row["id"].as_str().unwrap(), row))
                 .collect::<BTreeMap<_, _>>();
             assert_eq!(by_id.len(), measured.len());
+            // All trials for this target have already run. Report every
+            // changed binding before rejecting the entire target.
+            let mut mismatches = Vec::new();
             for c in cases.iter().filter(|c| c.required) {
                 let r = &review["records"][c.site];
-                let row = by_id[r["id"].as_str().unwrap()];
-                assert_eq!(
-                    bindings(r, ledger).unwrap(),
-                    [(
-                        row["binding"].as_str().unwrap(),
-                        row["test"].as_str().unwrap()
-                    )],
-                    "changed replay binding at {}",
-                    r["id"]
+                let id = r["id"].as_str().unwrap();
+                let row = by_id[id];
+                let expected = bindings(r, ledger).unwrap();
+                let actual = (
+                    row["binding"].as_str().unwrap(),
+                    row["test"].as_str().unwrap(),
                 );
+                if expected != [actual] {
+                    mismatches.push((id, expected, actual));
+                }
             }
+            assert!(
+                mismatches.is_empty(),
+                "changed replay bindings in {target}: {mismatches:#?}"
+            );
+        }
+        if let Some(costs) = costs {
+            costs.finish();
         }
         println!("{} measurements for {target}", measured.len());
         rows.extend(measured);
     }
-    assert!(!rows.is_empty());
     if preview.is_some() {
         for row in &rows {
             println!("preview {row}");
         }
         fs::remove_dir_all(copy).unwrap();
-        return;
+        assert!(
+            changed.is_some() || !rows.is_empty(),
+            "no eligible trial matched these preview inputs"
+        );
+        return rows.len();
     }
+    assert!(!rows.is_empty());
     let seen = rows
         .iter()
         .map(|row| row["id"].as_str().unwrap())
@@ -1247,6 +1973,7 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
     )
     .unwrap();
     fs::rename(dir.join(format!("complete{suffix}")), report).unwrap();
+    rows.len()
 }
 
 fn classify(
@@ -1346,21 +2073,83 @@ fn classify(
     }
 }
 
+// These fixtures can read several GiB or replay two complete controller
+// transcripts. A dedicated disk lane still competes with regular workers
+// for child startup, hashing and process-table inspection on a busy host.
+const EXCLUSIVE: &[&str] = &[
+    "maintenance_space::native::tests_workloads::after_seed_the_worker_rechecks_its_original_build_inputs",
+    "maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements",
+    "resource_campaign::reply::tests_local::offline_native_copyback_forwards_the_controller_platform",
+    "space::tests_local::full_check_rejects_a_large_edit_then_advances_one_row",
+];
+
 fn disk_heavy(test: &str) -> bool {
-    matches!(
-        test,
-        "snapshot::snapshot_cases_replay"
-            | "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows"
-    ) || test.starts_with("space::tests_local::")
+    EXCLUSIVE.contains(&test)
+        || matches!(
+            test,
+            "snapshot::snapshot_cases_replay"
+                | "r1_plan::qualify::bundle::tests_planning::resource_receipt_binds_the_controller_pin_and_worker_identity"
+                | "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows"
+                | "tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots"
+                | "resilience::small::tests_local::interrupted_compaction_checks_each_exchange_side_and_retries_exact_bytes"
+                | "breadth::tests_local::torn_tail_retries_before_at_and_after_the_last_aligned_fit"
+                | "breadth::tests_local::concurrent_retry_publishes_the_complete_disjoint_range_after_reopening"
+                | "resilience::offline::tests_local::alternate_loader_and_quota_number_follow_the_scripted_host"
+        )
+        || test.starts_with("tests_local::turnover_after_nine_nested_rounds")
+        || test.starts_with("space::tests_local::")
         || test.starts_with("maintenance_space::native::tests_workloads::")
+}
+
+// Keep the disk lock as the final guard, but avoid parking the whole pool
+// behind it. Lane zero takes serial work first, then helps the other lanes.
+fn queue<T>(
+    items: impl Iterator<Item = T>,
+    serial: impl Fn(&T) -> bool,
+) -> impl Fn(usize) -> Option<T> {
+    let (disk, shared): (Vec<_>, Vec<_>) = items.partition(serial);
+    let pending = std::sync::Mutex::new((disk.into_iter(), shared.into_iter()));
+    move |lane| {
+        let mut pending = pending.lock().unwrap();
+        if lane == 0
+            && let Some(item) = pending.0.next()
+        {
+            return Some(item);
+        }
+        pending.1.next()
+    }
+}
+
+#[test]
+fn serial_work_never_starves_independent_trials_or_strands_a_single_worker() {
+    let next = queue(0..6, |n| *n < 3);
+    assert_eq!(next(0), Some(0));
+    assert_eq!(next(1), Some(3));
+    assert_eq!(next(2), Some(4));
+    assert_eq!(next(1), Some(5));
+    assert_eq!(next(1), None);
+    assert_eq!(next(0), Some(1));
+    assert_eq!(next(0), Some(2));
+    assert_eq!(next(0), None);
+
+    let one = queue(0..5, |n| n % 2 == 1);
+    assert_eq!(
+        std::iter::from_fn(|| one(0)).collect::<Vec<_>>(),
+        [1, 3, 0, 2, 4]
+    );
 }
 
 #[test]
 fn repeated_envelope_hashing_shares_the_maintenance_queue() {
     for test in [
         "snapshot::snapshot_cases_replay",
+        "r1_plan::qualify::bundle::tests_planning::resource_receipt_binds_the_controller_pin_and_worker_identity",
         "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows",
+        "resilience::small::tests_local::interrupted_compaction_checks_each_exchange_side_and_retries_exact_bytes",
+        "breadth::tests_local::torn_tail_retries_before_at_and_after_the_last_aligned_fit",
+        "breadth::tests_local::concurrent_retry_publishes_the_complete_disjoint_range_after_reopening",
         "space::tests_local::images",
+        "tests_local::turnover_after_nine_nested_rounds",
         "maintenance_space::native::tests_workloads::protected_images_survive_all_three_partial_copies_and_retries",
     ] {
         assert!(disk_heavy(test));
@@ -1371,11 +2160,54 @@ fn repeated_envelope_hashing_shares_the_maintenance_queue() {
 }
 
 struct Runner<'a> {
+    costs: Option<&'a costs::Costs>,
     supervisor: &'a Path,
     exe: &'a Path,
     cwd: &'a Path,
     scratch: &'a Path,
 }
+
+use std::time::Instant;
+
+fn during_trial<T>(gate: &std::sync::RwLock<()>, test: &str, run: impl FnOnce() -> T) -> T {
+    if EXCLUSIVE.contains(&test) {
+        let _alone = gate.write().unwrap();
+        run()
+    } else {
+        let _shared = gate.read().unwrap();
+        run()
+    }
+}
+
+#[test]
+fn expensive_transcripts_exclude_other_trials_only_while_running() {
+    let gate = std::sync::RwLock::new(());
+    for test in EXCLUSIVE {
+        assert!(disk_heavy(test));
+        during_trial(&gate, test, || {
+            assert!(gate.try_read().is_err());
+            assert!(gate.try_write().is_err());
+        });
+        assert!(gate.try_write().is_ok());
+    }
+    for test in ["ordinary", "snapshot::snapshot_cases_replay"] {
+        during_trial(&gate, test, || {
+            assert!(gate.try_read().is_ok());
+            assert!(gate.try_write().is_err());
+        });
+    }
+}
+
+// Queue time belongs to the first attempt, even for multi-trial cases.
+// Each worker consumes its own timestamp before launching the child.
+thread_local! {
+    static QUEUED: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+fn ns(d: std::time::Duration) -> u64 {
+    u64::try_from(d.as_nanos()).unwrap_or(u64::MAX)
+}
+
 impl Runner<'_> {
     fn run(&self, test: &str, choice: Option<&str>, name: &str) -> &'static str {
         self.trial(test, choice, name).0
@@ -1384,7 +2216,22 @@ impl Runner<'_> {
         // Multiple lanes can select the same disk-heavy witness. Queue before
         // starting the supervised child so each still has its own deadline.
         static DISK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        static GATE: std::sync::RwLock<()> = std::sync::RwLock::new(());
+        let queued = self
+            .costs
+            .and_then(|_| QUEUED.take())
+            .unwrap_or_else(Instant::now);
         let _disk = disk_heavy(test).then(|| DISK.lock().unwrap());
+        during_trial(&GATE, test, || self.launch(test, choice, name, queued))
+    }
+    fn launch(
+        &self,
+        test: &str,
+        choice: Option<&str>,
+        name: &str,
+        queued: Instant,
+    ) -> (&'static str, String) {
+        let begin = Instant::now();
         let out = self.scratch.join(format!("{name}.stdout"));
         let err = self.scratch.join(format!("{name}.stderr"));
         let req = json!({"argv":[self.exe,"--exact",test,"--nocapture","--test-threads=2","--color=never","--format=pretty"],
@@ -1399,9 +2246,21 @@ impl Runner<'_> {
             .env("TMPDIR", &temp)
             .env_remove("WDB_REPLAY_SITE")
             .env_remove("RUST_BACKTRACE");
+        if test.starts_with("discovery::tests_local::") {
+            // During observation the sample lives in the OS temp tree.
+            // During replay it lives below the real repository. Keep Git
+            // from treating an archive fixture as part of that worktree.
+            command.env("GIT_CEILING_DIRECTORIES", temp.canonicalize().unwrap());
+        }
         if let Some(raw) = choice {
             command.env("WDB_REPLAY_SITE", raw);
         }
+        if self.costs.is_some() {
+            command
+                .stderr(Stdio::piped())
+                .env_remove("WDB_PREVIEW_TIMINGS");
+        }
+        let launched = Instant::now();
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -1414,21 +2273,51 @@ impl Runner<'_> {
             .write_all(req.to_string().as_bytes())
             .unwrap();
         let result = child.wait_with_output().unwrap();
+        let supervisor_ns = ns(launched.elapsed());
+        if !result.status.success() && self.costs.is_some() {
+            eprintln!("{}", String::from_utf8_lossy(&result.stderr));
+        }
         assert!(result.status.success(), "{test} {name} supervisor failed");
         let report: Value = serde_json::from_slice(&result.stdout).unwrap();
         let stdout = fs::read_to_string(&out).unwrap();
         let stderr = fs::read_to_string(&err).unwrap();
         let status = classify(&report, &stdout, &stderr, test, choice);
+        let record = |retirement_ns| {
+            if let Some(costs) = self.costs {
+                let inner = supervisor_clock::split(&result.stderr);
+                let reported_ns = report["elapsed_seconds"]
+                    .as_f64()
+                    .and_then(|s| std::time::Duration::try_from_secs_f64(s).ok())
+                    .map(ns);
+                costs.record(
+                    test,
+                    choice,
+                    status,
+                    costs::Spans {
+                        queue_ns: ns(begin.saturating_duration_since(queued)),
+                        wall_ns: ns(begin.elapsed()),
+                        supervisor_ns,
+                        reported_ns,
+                        child_ns: inner.map(|t| t.0),
+                        cleanup_ns: inner.map(|t| t.1),
+                        retirement_ns,
+                    },
+                );
+            }
+        };
         if status == "invalid" {
+            record(0);
             panic!(
                 "invalid result {name} {test} {report} {} {}",
                 stdout.chars().take(600).collect::<String>(),
                 stderr.chars().take(300).collect::<String>()
             );
         }
+        let retiring = Instant::now();
         fs::remove_dir_all(temp).unwrap();
         fs::remove_file(out).unwrap();
         fs::remove_file(err).unwrap();
+        record(ns(retiring.elapsed()));
         (status, stderr)
     }
     fn exercise(&self, cases: &[Case], inv: &Value, flow: bool) -> Vec<Value> {
@@ -1440,33 +2329,34 @@ impl Runner<'_> {
         let lanes = std::thread::available_parallelism()
             .map_or(4, usize::from)
             .clamp(1, limit);
-        let names = names.into_iter().collect::<Vec<_>>();
-        let pending = std::sync::Mutex::new(names.iter().enumerate());
+        let count = names.len();
+        let baseline = queue(names.into_iter().enumerate(), |(_, test)| disk_heavy(test));
+        let ready = self.costs.map(|_| Instant::now());
         std::thread::scope(|s| {
-            for _ in 0..lanes.min(names.len()) {
-                s.spawn(|| {
-                    loop {
-                        let Some((n, name)) = pending.lock().unwrap().next() else {
-                            break;
-                        };
+            for lane in 0..lanes.min(count) {
+                let baseline = &baseline;
+                s.spawn(move || {
+                    while let Some((n, name)) = baseline(lane) {
+                        QUEUED.set(ready);
                         assert_eq!(self.run(name, None, &format!("base{n}")), "baseline");
                     }
                 });
             }
         });
-        println!("{} exact baselines passed", names.len());
+        println!("{count} exact baselines passed");
         let mut results = vec![];
-        let pending = std::sync::Mutex::new(cases.iter());
+        let mut lost = vec![];
+        let pending = queue(cases.iter(), |c| c.tests.iter().any(|t| disk_heavy(t)));
+        let ready = self.costs.map(|_| Instant::now());
         std::thread::scope(|scope| {
             let mut workers = vec![];
             for lane in 0..lanes.min(cases.len()) {
                 let pending = &pending;
                 let worker = scope.spawn(move || {
                     let mut rows = vec![];
-                    loop {
-                        let Some(c) = pending.lock().unwrap().next() else {
-                            break;
-                        };
+                    let mut failures = vec![];
+                    while let Some(c) = pending(lane) {
+                        QUEUED.set(ready);
                         if c.change == "loop" {
                             rows.push(witness(c, loops::complete, |test| {
                                 loops::exercise(self, c, inv, lane, test)
@@ -1480,7 +2370,12 @@ impl Runner<'_> {
                             continue;
                         }
                         let mut inactive = BTreeSet::new();
-                        for change in operators(c.change) {
+                        for change in operators(
+                            c.change,
+                            inv["decisions"][c.site]["alternatives"]
+                                .as_array()
+                                .map_or(0, Vec::len),
+                        ) {
                             let slot = selector(change, c.slot);
                             let key = format!("{}/{slot}", c.site);
                             let mut trials = vec![];
@@ -1490,8 +2385,11 @@ impl Runner<'_> {
                                     continue;
                                 }
                                 let status = self.run(test, Some(&key), &format!("case{lane}"));
-                                if c.required {
-                                    assert_eq!(status, "assertion", "lost {key} for {test}");
+                                if c.required && status != "assertion" {
+                                    failures.push(format!(
+                                        "{} {key} {change} for {test}: {status}",
+                                        inv["decisions"][c.site]["id"]
+                                    ));
                                 }
                                 trials.push(json!([test, status]));
                                 if status == "assertion" {
@@ -1508,19 +2406,32 @@ impl Runner<'_> {
                                 "id":inv["decisions"][c.site]["id"],
                                 "slot":c.slot,"change":change,"trials":trials
                             }));
-                            if detected || inactive.len() == c.tests.len() {
+                            // Overflow checks can make a forward redirect
+                            // panic in debug but reach an assertion in release.
+                            // Explore both directions before choosing a common
+                            // control. A reviewed replay still runs one.
+                            if c.required
+                                || (detected && c.change != "redirect")
+                                || inactive.len() == c.tests.len()
+                            {
                                 break;
                             }
                         }
                     }
-                    rows
+                    (rows, failures)
                 });
                 workers.push(worker);
             }
             for w in workers {
-                results.extend(w.join().unwrap());
+                let (rows, failures) = w.join().unwrap();
+                results.extend(rows);
+                lost.extend(failures);
             }
         });
+        // A changed fixture may invalidate several controls. Show all of
+        // them in one run, before any measurements can be accepted.
+        lost.sort();
+        assert!(lost.is_empty(), "lost assertion controls: {lost:#?}");
         results.sort_by(|a, b| {
             a["id"]
                 .as_str()
@@ -1591,22 +2502,31 @@ fn verdict_needs_a_clean_single_test_and_an_activated_assertion() {
     }
 }
 
-fn runner_hash() -> String {
+pub(super) fn runner_hash() -> String {
     let mut hash = Sha256::new();
     hash.update(include_bytes!("tier_a.rs"));
     hash.update(include_bytes!("switches.rs"));
     hash.update(include_bytes!("propagation.rs"));
     hash.update(include_bytes!("flow_probe.rs"));
+    hash.update(include_bytes!("flow_binding.rs"));
     hash.update(include_bytes!("loop_probe.rs"));
     hash.update(include_bytes!("loops.rs"));
     hash.update(include_bytes!("loop_binding.rs"));
     hash.update(include_bytes!("diagnostics.rs"));
+    hash.update(include_bytes!("arm_value.rs"));
+    hash.update(include_bytes!("probe_guards.rs"));
+    hash.update(include_bytes!("allocator_inputs.rs"));
+    hash.update(include_bytes!("changed.rs"));
+    hash.update(include_bytes!("incremental.rs"));
+    hash.update(include_bytes!("supervisor_clock.rs"));
+    hash.update(include_bytes!("costs.rs"));
     hash.update(include_bytes!("redirect.rs"));
     format!("{:x}", hash.finalize())
 }
 
-// Draft review material only. Do not promote a row from the test runner.
-fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, String> {
+type Detections<'a> = BTreeMap<(&'a str, &'a str, usize), &'a str>;
+
+fn detections(rows: &[Value]) -> Detections<'_> {
     let mut detected = BTreeMap::new();
     let mut totals = BTreeMap::<_, usize>::new();
     for row in rows {
@@ -1623,6 +2543,25 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
         }
     }
     println!("Last trial per change {totals:?}");
+    detected
+}
+
+// Select a control only after intersecting on the exact site, operator,
+// operand and detecting fixture. Natural coverage is still profile-local.
+fn common_candidates(inv: &Value, runs: [(&Value, &[Value]); 2]) -> BTreeMap<String, String> {
+    let [mut common, release] = runs.map(|(_, rows)| detections(rows));
+    common.retain(|key, name| release.get(key) == Some(name));
+    let [mut result, other] = runs.map(|(obs, _)| bindings_for(inv, obs, &common));
+    result.retain(|id, binding| other.get(id) == Some(binding));
+    result
+}
+
+fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, String> {
+    bindings_for(inv, obs, &detections(rows))
+}
+
+// Draft review material only. Do not promote a row from the test runner.
+fn bindings_for(inv: &Value, obs: &Value, detected: &Detections<'_>) -> BTreeMap<String, String> {
     let mut result = BTreeMap::new();
     for d in inv["decisions"].as_array().unwrap() {
         let id = d["id"].as_str().unwrap();
@@ -1630,26 +2569,36 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
             continue;
         };
         let ops = match d["kind"].as_str().unwrap() {
-            "match" => vec!["redirect"; d["alternatives"].as_array().unwrap().len()],
+            "match" => vec![
+                if arm_value::replacements(d).is_some() {
+                    "arm-value"
+                } else {
+                    "redirect"
+                };
+                d["alternatives"].as_array().unwrap().len()
+            ],
             "try_propagation" => vec!["reject", "accept"],
             "for_iteration" => vec!["omit"],
             "if" | "while" if single_binding(d) => vec!["gate"],
             "pattern_test" | "let_else" => vec!["gate"],
-            "if" | "short_circuit_and" | "short_circuit_or" | "match_guard" => d["conditions"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|c| if binding_operand(c) { "gate" } else { "invert" })
-                .collect(),
+            "if" | "while" | "short_circuit_and" | "short_circuit_or" | "match_guard" => {
+                d["conditions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|c| if binding_operand(c) { "gate" } else { "invert" })
+                    .collect()
+            }
             _ => continue,
         };
         let bindings = ops
             .iter()
             .enumerate()
             .map(|(slot, &op)| {
-                let op = operators(op).find(|&op| detected.contains_key(&(id, op, slot)))?;
+                let op =
+                    operators(op, ops.len()).find(|&op| detected.contains_key(&(id, op, slot)))?;
                 let test = detected.get(&(id, op, slot))?;
-                if op == "redirect"
+                if matches!(op, "redirect" | "previous" | "arm-value")
                     && !leads(obs, id, Some(&slot.to_string()))
                         .iter()
                         .any(|w| w == test)
@@ -1693,7 +2642,7 @@ fn compare_campaigns() {
     let inv = read(&root.join("review/inventory.json"));
     let review = read(&root.join("review/review.json"));
     assert_eq!(inv["source_set_sha256"], review["source_set_sha256"]);
-    let [mut common, release] = ["debug", "release"].map(|mode| {
+    let runs = ["debug", "release"].map(|mode| {
         let run = read(
             &root
                 .join(scope().directory())
@@ -1711,9 +2660,13 @@ fn compare_campaigns() {
         assert_eq!(run["runner"], runner_hash());
         assert_eq!(run["observations"], digest(&obs));
         println!("{mode}");
-        candidates(&inv, &obs, run["cases"].as_array().unwrap())
+        (obs, run)
     });
-    common.retain(|id, v| release.get(id) == Some(v));
+    let mut common = common_candidates(
+        &inv,
+        runs.each_ref()
+            .map(|(obs, run)| (obs, run["cases"].as_array().unwrap().as_slice())),
+    );
     let mut checked = 0;
     for row in review["records"].as_array().unwrap() {
         if let Some(bindings) = required(row) {
@@ -1796,7 +2749,13 @@ fn supervisor_and_windows_faults_replays_stay_inside_their_transcripts() {
         assert!(!allow(op, "supervise::unix::controls::example"));
         assert!(!allow(op, "supervise::tests_local::example"));
     }
-    assert!(!allow("signal", offline));
+    for op in ["exited", "signal", "new", "drop"] {
+        assert!(!allow(op, offline));
+        assert!(allow(
+            op,
+            "supervise::unix::tests_local::offline_signal_registration_and_status"
+        ));
+    }
     let faults = |name| {
         eligible(
             "xtask::xtask",
@@ -1808,4 +2767,291 @@ fn supervisor_and_windows_faults_replays_stay_inside_their_transcripts() {
     assert!(faults("windows_trace::tests_artifacts::offline_example"));
     assert!(!faults("windows_trace::tests_artifacts::example"));
     assert!(!faults("windows_trace::tests::offline_example"));
+}
+
+#[test]
+fn soak_controls_stop_at_the_concurrent_section() {
+    for (line, expected) in [
+        (193, false),
+        (194, true),
+        (201, true),
+        (251, true),
+        (252, false),
+    ] {
+        let site = serde_json::json!({"location":{"file":"tools/soak/src/main.rs","line":line}});
+        assert_eq!(protected_region(&site), expected);
+    }
+    for (kind, input, blocked) in [
+        ("if", "let Err(panic) = result", false),
+        ("pattern_test", "result", false),
+        ("if", "stop.load(Ordering::Acquire)", true),
+        ("for_iteration", "readers", true),
+    ] {
+        let mut site = json!({"kind":kind, "owner":"main", "conditions":[{"source":input}],
+            "location":{"file":"tools/soak/src/main.rs","line":244}});
+        assert_eq!(protected_region(&site), blocked);
+        site["location"]["line"] = json!(243);
+        assert!(protected_region(&site));
+    }
+}
+
+#[test]
+fn private_witnesses_restrict_native_and_worker_edits_to_the_safe_direction() {
+    let decision = |file: &str, owner: &str, operand: &str| {
+        json!({"target":"xtask::xtask","kind":"if","owner":owner,
+            "location":{"file":format!("xtask/src/{file}.rs")},
+            "conditions":[{"source":operand,"start_byte":3,"end_byte":3+operand.len()}]})
+    };
+    let render = |d: &Value| {
+        let mut changes = Edits::default();
+        assert_eq!(edit(17, d, &mut changes, false), Some(("invert", 1)));
+        changes.emit(&format!(
+            "if {} {{ work() }}",
+            d["conditions"][0]["source"].as_str().unwrap()
+        ))
+    };
+    let reject_neighbors = |d: &Value| {
+        for field in ["/target", "/location/file", "/owner", "/kind"] {
+            let mut other = d.clone();
+            *other.pointer_mut(field).unwrap() = json!("unrelated");
+            assert_eq!(native_witness(&other), None);
+            assert_eq!(platform_witness(&other), None);
+            assert!(!pending_writer(&other));
+        }
+    };
+    for (file, owner, arg) in [
+        ("soak", "block_size", "status != 0"),
+        ("monthly_workload", "physical_space", "status != 0"),
+        ("monthly_workload", "child_max_rss_bytes", "status != 0"),
+        (
+            "faults",
+            "macos_filesystem",
+            "unsafe { libc::statfs(path.as_ptr(), stat.as_mut_ptr()) } != 0",
+        ),
+        (
+            "macos_volume",
+            "stat",
+            "unsafe { libc::statfs(name.as_ptr(), result.as_mut_ptr()) } != 0",
+        ),
+    ] {
+        let d = decision(file, owner, arg);
+        assert!(
+            native_witness(&d)
+                .unwrap()
+                .starts_with(&format!("{file}::"))
+        );
+        reject_neighbors(&d);
+        // The real status is evaluated once. A failed call must still
+        // short circuit before the selector or any subsequent read.
+        assert_eq!(
+            render(&d),
+            format!("if (({arg}) || crate::__changes::selected(17,0)) {{ work() }}")
+        );
+        let changed = decision(file, owner, "status == 0");
+        assert!(std::panic::catch_unwind(|| render(&changed)).is_err());
+    }
+    for (file, owner) in [("maintenance_space", "errno"), ("windows_volume", "bytes")] {
+        let mut d = decision(file, owner, "self");
+        assert!(native_witness(&d).is_none());
+        d["kind"] = json!("match");
+        assert!(
+            native_witness(&d)
+                .unwrap()
+                .starts_with(&format!("{file}::"))
+        );
+        reject_neighbors(&d);
+    }
+    for (file, owner) in [
+        ("resource_campaign", "worker"),
+        ("study_upgrade", "worker"),
+        ("serialization_scale", "workload"),
+    ] {
+        for arg in [
+            r#"cfg!(target_os = "linux")"#,
+            r#"cfg!(target_os = "macos")"#,
+        ] {
+            let d = decision(file, owner, arg);
+            assert!(
+                platform_witness(&d)
+                    .unwrap()
+                    .starts_with(&format!("{file}::"))
+            );
+            assert_eq!(native_witness(&d), None);
+            reject_neighbors(&d);
+            assert_eq!(
+                render(&d),
+                format!("if crate::__changes::flip(17,0,{arg}) {{ work() }}")
+            );
+        }
+        assert_eq!(platform_witness(&decision(file, owner, "sustained")), None);
+    }
+    let scale = decision(
+        "monthly_workload",
+        "child_max_rss_bytes",
+        r#"cfg!(target_os = "macos")"#,
+    );
+    assert!(render(&scale).starts_with("if crate::__changes::flip("));
+
+    let mut writer = decision("compound", "faults", "db.requires_recovery()");
+    writer["target"] = json!("weekend-resource-envelope::weekend-compound-resource");
+    writer["location"] = json!({"file":"tools/resource-envelope/src/compound.rs","line":839});
+    assert!(protected_region(&writer));
+    assert!(pending_writer(&writer));
+    reject_neighbors(&writer);
+    assert_eq!(
+        render(&writer),
+        "if (db.requires_recovery() && !crate::__changes::selected(17,0)) { work() }"
+    );
+    for (field, bad) in [
+        ("/location/line", json!(840)),
+        ("/conditions/0/source", json!("wait.recv()")),
+    ] {
+        let mut other = writer.clone();
+        *other.pointer_mut(field).unwrap() = bad;
+        assert!(!pending_writer(&other));
+        assert!(protected_region(&other));
+    }
+}
+
+#[test]
+fn compound_controls_leave_worker_startup_and_release_intact() {
+    for (line, protected) in [
+        (822, false),
+        (823, true),
+        (839, true),
+        (846, true),
+        (848, false),
+        (880, false),
+        (884, true),
+        (889, true),
+        (899, false),
+    ] {
+        let site = serde_json::json!({"location":{"file":"tools/resource-envelope/src/compound.rs","line":line}});
+        assert_eq!(protected_region(&site), protected);
+    }
+}
+
+#[test]
+fn ordinary_while_needs_an_assertion_and_both_natural_outcomes() {
+    let inv =
+        json!({"decisions":[{"id":"loop","kind":"while","conditions":[{"source":"pending"}]}]});
+    let obs = json!({"rows":{"loop":{"0":"t::a","1":"t::a"}}});
+    let trial = |change: &str, status: &str| json!({"id":"loop","change":change,"slot":0,"trials":[["t::a",status]]});
+    for row in [
+        trial("gate", "assertion"),
+        trial("invert", "survived"),
+        trial("invert", "unwrap"),
+    ] {
+        assert!(candidates(&inv, &obs, &[row]).is_empty());
+    }
+    let rows = [trial("invert", "assertion")];
+    for partial in [json!({"0":"t::a"}), json!({"1":"t::a"})] {
+        assert!(candidates(&inv, &json!({"rows":{"loop":partial}}), &rows).is_empty());
+    }
+    assert_eq!(candidates(&inv, &obs, &rows)["loop"], "invert/0=t::a");
+}
+
+#[test]
+fn alternate_match_direction_preserves_every_arm_witness() {
+    let inv = json!({"decisions":[{"id":"m","kind":"match","conditions":[],"alternatives":["x","y","_"]}]});
+    let obs = json!({"rows":{"m":{"0":"t::x","1":"t::y","2":"t::z"}},"witnesses":{"m":{"0":["t::x"],"1":["t::y"],"2":["t::z"]}}});
+    let trial = |slot, op: &str, name: &str, outcome: &str| json!({"id":"m","slot":slot,"change":op,"trials":[[name,outcome]]});
+    let mut rows = [
+        trial(0, "redirect", "t::x", "assertion"),
+        trial(1, "redirect", "t::y", "survived"),
+        trial(1, "previous", "t::y", "assertion"),
+        trial(2, "redirect", "t::z", "assertion"),
+    ];
+    assert_eq!(
+        candidates(&inv, &obs, &rows)["m"],
+        "redirect/0=t::x, previous/1=t::y, redirect/2=t::z"
+    );
+    let mut release = rows.clone();
+    release[1] = trial(1, "redirect", "t::y", "assertion");
+    let both = |other: &[Value]| common_candidates(&inv, [(&obs, &rows), (&obs, other)]);
+    assert_eq!(
+        both(&release)["m"],
+        "redirect/0=t::x, previous/1=t::y, redirect/2=t::z"
+    );
+    release[2] = trial(1, "previous", "t::x", "assertion");
+    assert!(both(&release).is_empty());
+    release[2] = trial(1, "previous", "t::y", "unwrap");
+    assert!(both(&release).is_empty());
+    rows[2] = trial(1, "previous", "t::x", "assertion");
+    assert!(candidates(&inv, &obs, &rows).is_empty());
+    assert_eq!(operators("redirect", 2).collect::<Vec<_>>(), ["redirect"]);
+    assert_ne!(selector("previous", 0), selector("redirect", 0));
+}
+
+#[test]
+fn packaging_collection_tests_never_select_raw_copy_or_teardown() {
+    let site = |kind, source| {
+        json!({
+            "owner":"wp_read_bytes", "kind":kind, "conditions":[{"source":source}]
+        })
+    };
+    assert!(protected_probe_site(&site("if", "capacity < bytes.len()")));
+    assert!(protected_probe_site(&site("if", "!bytes.is_empty()")));
+    assert!(protected_probe_site(&site(
+        "short_circuit_and",
+        "capacity != 0"
+    )));
+    assert!(!protected_probe_site(&site("let_else", "value.as_ref()")));
+    assert!(!protected_probe_site(&site("let_else", "&value.node.data")));
+    assert!(protected_probe_site(&site("let_else", "new_binding()")));
+    assert!(protected_probe_site(&site("let_else", "input.is_null()")));
+    let accepts = |owner| {
+        eligible(
+            "weekend-probe::weekend_probe",
+            "probe/rust/src/lib.rs",
+            owner,
+            "tests_local::model",
+        )
+    };
+    assert!(accepts("wp_map_get"));
+    for name in [
+        "wp_read_bytes",
+        "input",
+        "output",
+        "wrap",
+        "wp_close",
+        "wp_release",
+    ] {
+        assert!(!accepts(name));
+    }
+}
+
+#[test]
+fn arm_values_require_the_same_reachable_arm_and_assertion_in_both_profiles() {
+    let inv = json!({"decisions":[{"id":"m","kind":"match","location":{"file":"xtask/src/coverage.rs"},
+        "conditions":[{"source":"old"}],"owner":"calibrate","alternatives":["Some (v)","None"]}]});
+    let obs =
+        json!({"rows":{"m":{"0":"t::x","1":"t::y"}},"witnesses":{"m":{"0":["t::x"],"1":["t::y"]}}});
+    let trial = |slot, op: &str, name: &str, outcome: &str| json!({"id":"m","slot":slot,"change":op,"trials":[[name,outcome]]});
+    let rows = [
+        trial(0, "arm-value", "t::x", "assertion"),
+        trial(1, "arm-value", "t::y", "assertion"),
+    ];
+    let both = |release: &[Value]| common_candidates(&inv, [(&obs, &rows), (&obs, release)]);
+    assert_eq!(both(&rows)["m"], "arm-value/0=t::x, arm-value/1=t::y");
+    assert!(both(&rows[..1]).is_empty());
+    for wrong in [
+        trial(1, "arm-value", "t::y", "survived"),
+        trial(1, "arm-value", "t::x", "assertion"),
+        trial(1, "redirect", "t::y", "assertion"),
+    ] {
+        let bad = [rows[0].clone(), wrong];
+        assert!(both(&bad).is_empty());
+        assert!(candidates(&inv, &obs, &bad).is_empty());
+    }
+}
+
+#[test]
+fn boolean_occurrence_selectors_are_distinct_from_operand_and_arm_tags() {
+    let mut tags = BTreeSet::from([selector("previous", 3)]);
+    for name in operators("invert", 1) {
+        assert!(tags.insert(selector(name, 3)));
+        assert_ne!(selector(name, 3), selector(name, 2));
+    }
+    assert_eq!(tags.len(), 14);
 }

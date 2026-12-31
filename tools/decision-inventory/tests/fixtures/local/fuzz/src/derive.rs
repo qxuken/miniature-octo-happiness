@@ -74,4 +74,56 @@ mod tests_local {
             assert_eq!(error.map(|e| e.to_string()).as_deref(), Some(expected));
         }
     }
+    #[test]
+    fn both_resolve_annotations_survive_in_the_generated_trait() {
+        let expanded = resolution::expand(syn::parse_quote! {
+            struct Choice {
+                #[resolve] name: Text,
+                #[resolve] price: Money,
+            }
+        });
+        assert!(expanded.is_ok());
+        let text = expanded.unwrap().to_string().replace(' ', "");
+        assert_eq!(text.matches("resolve_fields(&mutself.").count(), 2);
+        assert!(text.contains("resolve_fields(&mutself.name,actor)"));
+        assert!(text.contains("resolve_fields(&mutself.price,actor)"));
+    }
+
+    #[test]
+    fn reserved_ids_are_retired_in_the_schema_and_removed_when_patching() {
+        let expanded = model::expand(syn::parse_quote! {
+            #[weekend(type_id = 7, version = 3, reserved(8,11))]
+            struct Item { #[weekend(id=1)] title: String }
+        });
+        assert!(expanded.is_ok());
+        let text = expanded.unwrap().to_string().replace(' ', "");
+        assert!(text.contains("&[8u64,11u64]"));
+        assert!(text.contains("raw=raw.remove(8u64)?;raw=raw.remove(11u64)?;"));
+    }
+}
+
+// Count successful syntax checks, including compile_error! diagnostics.
+// Keep the original parser and propagate its exact return value.
+mod sxt {
+    use std::cell::Cell;
+    thread_local! {static PARSED:Cell<usize>=const{Cell::new(0)};}
+    pub(super) fn parse2<T: syn::parse::Parse>(tokens: proc_macro2::TokenStream) -> syn::Result<T> {
+        let parsed = syn::parse2(tokens)?;
+        PARSED.set(PARSED.get() + 1);
+        Ok(parsed)
+    }
+    #[test]
+    fn valid_sources_and_bounds_determine_the_number_of_expansions() {
+        for (input, count) in [
+            (b"struct A;".as_slice(), 6),
+            (b"enum E { A, B }", 6),
+            (b"not valid Rust", 3),
+            (&[b' '; 8192], 3),
+            (&[b' '; 8193], 0),
+        ] {
+            PARSED.set(0);
+            super::derive_tokens(input);
+            assert_eq!(PARSED.get(), count);
+        }
+    }
 }

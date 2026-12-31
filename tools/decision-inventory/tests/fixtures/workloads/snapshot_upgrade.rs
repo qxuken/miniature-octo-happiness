@@ -114,6 +114,12 @@ echo '{row}'"#
                 .is_none()
         );
         assert!(!c.output.join("unconfirmed-export").exists());
+        let shipment = c.evidence["commands"].as_array().unwrap().last().unwrap();
+        assert_eq!(shipment["name"], "ship-3-wrong-pin");
+        assert_eq!(
+            shipment["argv"][4],
+            json!(c.output.join("unconfirmed-export"))
+        );
         let (ack, export) = scenario
             .ship(&mut c, 0, address, 3, false)
             .unwrap()
@@ -199,6 +205,10 @@ if test "$1" = -V;then echo cargo-fixture;exit 0;fi
 while test "$1" != --target-dir;do shift;done
 mkdir -p "$2/release"
 cp "$FIXTURES/cli" "$2/release/weekend-replicate"
+if test -f "$FIXTURES/credential"; then
+    cp "$FIXTURES/credential" "$2/librcgen.rlib"
+    printf '{"reason":"compiler-artifact","target":{"name":"rcgen"},"filenames":["%s/librcgen.rlib"]}\n' "$2"
+fi
 printf library > "$2/libcore.rlib"
 printf '{"reason":"compiler-artifact","target":{"name":"weekend_db"},"filenames":["%s/libcore.rlib"]}\n' "$2"
 "#,
@@ -227,6 +237,59 @@ esac
         fs::create_dir_all(root.join("tools")).unwrap();
         fs::write(root.join(FIXTURE), "fn main() {}").unwrap();
         context
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn preparation_and_retirement_failures_keep_their_distinct_diagnostics() {
+        for still_present in [false, true] {
+            let tmp =
+                crate::support::Scratch::new(&std::env::temp_dir(), "upgrade-cleanup").unwrap();
+            let root = tmp.path();
+            let context = prepare(root);
+            let bin = root.join("transcripts");
+            script(
+                &bin.join("cli"),
+                r#"test "$1" = describe;echo "file_identity=22222222222222222222222222222222""#,
+            );
+            script(
+                &bin.join("docker"),
+                r#"
+case "$1 $2" in
+   "image inspect") echo different ;;
+   "rm -f") echo "$3" > "$FIXTURES/removed" ;;
+   "volume rm"|"volume ls") exit 0 ;;
+   "ps -a") if test -e "$FIXTURES/still-present";then cat "$FIXTURES/removed";fi ;;
+   *) exit 2 ;;
+esac
+"#,
+            );
+            if still_present {
+                fs::write(bin.join("still-present"), "").unwrap();
+            }
+            let output = root.join("result");
+            let result = run(
+                &context,
+                Options {
+                    output: output.clone(),
+                    historical: "HEAD".into(),
+                    current: "HEAD".into(),
+                    docker_image: Some(format!("sha256:{}", "b".repeat(64))),
+                },
+            );
+            let message = if still_present {
+                "local Docker image identity mismatch; private Docker resource still exists"
+            } else {
+                "local Docker image identity mismatch"
+            };
+            assert_eq!(
+                result.err().map(|e| e.to_string()).as_deref(),
+                Some(message)
+            );
+            let proof = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
+            assert_eq!(proof["docker"]["cleanup_verified"], !still_present);
+            assert_eq!(proof["verified"], false);
+            assert_eq!(proof["private_credentials_retained"], false);
+        }
     }
     #[test]
     fn duplicated_identity_blocks_the_upgrade_before_the_follower_is_initialized() {
@@ -275,11 +338,20 @@ echo "file_identity=$3 file_identity=$3"
     fn offline_upgrade_mirrors_each_reopened_image_and_repeats_only_revision_five() {
         verify_retry(true);
     }
+
+    #[test]
+    fn windows_controller_checks_credential_libraries_and_reopened_revisions() {
+        crate::support::windows_controller(|| verify_retry(false));
+    }
+
     fn verify_retry(remote: bool) {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "snapshot-retry").unwrap();
         let root = tmp.path();
         let mut context = prepare(root);
         let bin = root.join("transcripts");
+        if win() {
+            fs::write(bin.join("credential"), b"fixture").unwrap();
+        }
         if remote {
             context
                 .env
@@ -352,6 +424,14 @@ esac
         assert_eq!(result.as_ref().err().map(|err| format!("{err:#}")), None);
         let proof = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(proof["verified"], true);
+        if win() {
+            for name in ["historical", "current"] {
+                assert_eq!(
+                    proof["binaries"][name]["credential_rlib"],
+                    sha(&bin.join("credential")).unwrap()
+                );
+            }
+        }
         if remote {
             assert_eq!(proof["docker"]["cleanup_verified"], true);
             assert_eq!(proof["linux_sources_and_binaries_unchanged"], true);
@@ -394,10 +474,41 @@ esac
         let log = fs::read_to_string(output.join("poll-after-wrong-pin.stdout.log")).unwrap();
         assert!(log.contains("local verified_revision=4"));
         assert!(log.contains("follower durable_revision=3"));
+        assert_endpoint_logs(&output);
+    }
+
+    fn assert_endpoint_logs(dir: &Path) {
+        for endpoint in [0, 1] {
+            for phase in [
+                "new-reopens-3",
+                "old-reopens-3",
+                "new-reopens-4",
+                "old-reopens-5",
+                "new-reopens-5",
+            ] {
+                let name = format!("{phase}-oracle-{endpoint}.stdout.log");
+                assert!(dir.join(&name).is_file());
+            }
+            assert!(
+                dir.join(format!("final-primary-{endpoint}.stdout.log"))
+                    .is_file()
+            );
+        }
     }
 
     #[cfg(target_os = "macos")]
     impl Campaign<'_> {
+        // Record the directory-policy input only. No ACLs or real keys.
+        pub(super) fn record_directories(&mut self, entries: &[(&str, &Path)]) -> Result<()> {
+            assert!(self.evidence["commands"].as_array().unwrap().is_empty());
+            for &(label, dir) in entries {
+                assert_eq!(dir, self.run.root.join(label));
+                assert!(dir.is_dir());
+                self.evidence["directories"][label] = json!(dir);
+            }
+            Ok(())
+        }
+
         pub(super) fn shipper(
             &mut self,
             args: Vec<OsString>,
@@ -474,6 +585,57 @@ esac
     }
 
     #[cfg(target_os = "macos")]
+    #[test]
+    fn offline_credential_setup_stages_all_three_directories_before_generation() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "credential-order")?;
+        let root = tmp.path();
+        let context = setup(root, "exit 1");
+        let fixture = root.join("transcripts/keygen");
+        script(
+            &fixture,
+            r#"
+test "$1" = keygen
+test -d "$2"
+printf '%s' "$2" > "$2/request"
+"#,
+        );
+        let endpoint = Endpoint {
+            cli: root.join("unavailable"),
+            fixture,
+            source: root.to_owned(),
+            inventory: Default::default(),
+            cli_hash: String::new(),
+            fixture_hash: String::new(),
+        };
+        let scenario = Scenario {
+            endpoints: [&endpoint, &endpoint],
+            source: root.join("unused"),
+            follower: root.join("follower"),
+            identity: "a".repeat(32),
+            client: root.join("client"),
+            server: root.join("server"),
+            wrong: root.join("wrong"),
+            linux: None,
+        };
+        let mut c =
+            Campaign::detached(&context, &root.join("proof"), "offline directory ordering")?;
+        let result = scenario.fixture_credentials(&mut c);
+        assert!(result.is_ok(), "{result:?}");
+        for name in ["client", "server", "wrong"] {
+            let dir = root.join(name);
+            assert_eq!(c.evidence["directories"][name], json!(dir));
+            assert_eq!(
+                fs::read_to_string(dir.join("request")).ok().as_deref(),
+                dir.to_str()
+            );
+        }
+        assert_eq!(c.evidence["commands"].as_array().unwrap().len(), 3);
+        assert!(scenario.fixture_credentials(&mut c).is_err());
+        assert_eq!(c.evidence["commands"].as_array().unwrap().len(), 3);
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
     // Direct execution keeps repeated mutations independent of archive setup.
     #[test]
     fn offline_finite_follower_requires_reopened_slots_and_stable_retry() -> Result<()> {
@@ -519,6 +681,14 @@ esac
         fs::write(&scenario.source, "3\n")?;
         let result = scenario.execute(&mut c);
         assert!(result.is_ok(), "{result:?}");
+        assert_endpoint_logs(&c.output);
+        assert_eq!(
+            c.evidence["offline_config"],
+            json!({
+                "linux-server-credentials":scenario.server,
+                "linux-client-certificate":scenario.client.join("cert.der"),
+            })
+        );
         assert_eq!(c.evidence["offline_servers"], json!([2, 3, 1, 2, 3]));
         assert_eq!(
             c.evidence["wrong_pin"]["follower_durable_before_and_after"],
@@ -530,3 +700,6 @@ esac
         Ok(())
     }
 }
+
+#[cfg(all(test, unix))]
+use crate::support::win;

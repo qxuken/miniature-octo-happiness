@@ -298,6 +298,9 @@ follower) : ;;
 *) exit 2 ;;
 esac
 cp "$FIXTURES/receipt" "$2/$1.json"
+if test "$1" = follower && test -f "$FIXTURES/drift"; then
+    printf drift >> "$2/../current-identity"
+fi
 "#,
             );
         } else {
@@ -325,11 +328,31 @@ cp "$FIXTURES/receipt" "$2/$1.json"
         if snapshot {
             assert!(report["successor_fixture_sha256"].is_null());
             for name in ["historical-to-current", "current-to-historical"] {
+                assert_eq!(report["results"][name]["reopened"], true);
                 assert_eq!(
                     report["results"][name]["independent_export_sha256"],
                     sha(&bin.join("image")).unwrap()
                 );
             }
+            // Both receipts still agree, but the later endpoint's identity
+            // executable changed after the build and must invalidate the run.
+            fs::write(bin.join("drift"), "").unwrap();
+            let changed = root.join("changed");
+            let rejected = run(
+                &context,
+                Options {
+                    profile,
+                    historical: Some("HEAD".into()),
+                    current: "HEAD".into(),
+                    output: changed.clone(),
+                },
+            );
+            assert_eq!(
+                rejected.err().map(|e| e.to_string()).as_deref(),
+                Some("frozen endpoint source or executable changed during qualification")
+            );
+            let evidence = delivery::read_json(&changed.join("evidence.json")).unwrap();
+            assert_eq!(evidence["verified"], false);
         } else {
             assert_eq!(report["successor_fixture_sha256"], sha(&new).unwrap());
             assert_eq!(

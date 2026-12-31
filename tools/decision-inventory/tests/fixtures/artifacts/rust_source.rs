@@ -1,5 +1,5 @@
 #[cfg(all(test, unix))]
-mod tests_artifacts {
+pub(crate) mod tests_artifacts {
     use super::*;
     use crate::coverage::tests_artifacts::{fixture, script};
     // Commands resolve only in the scratch bin. No Docker service or toolchain is used.
@@ -23,9 +23,6 @@ mod tests_artifacts {
         fs::create_dir_all(root.join("registry"))?;
         fs::write(root.join("registry/Cargo.toml"), "registry")?;
         driver.env.insert(path("MODE"), path(mode));
-        driver
-            .env
-            .insert(path("IMAGE"), path(format!("sha256:{}", "a".repeat(64))));
         script(&bin.join("consumer"), r#"test "$1" = fixture-id"#)?;
         script(
             &bin.join("cargo"),
@@ -44,14 +41,25 @@ build)
   if [ "$MODE" = multiple ]; then
     printf 'other: %s/other-registry/Cargo.toml\n' "$FIXTURE" >> "$9/consumer.d"
     printf 'test: %s/registry/Cargo.toml\n' "$FIXTURE" > "$9/tests.d"
+    if [ -n "${BAD_DEP:-}" ]; then
+      printf 'test: %s/src/lib.rs\n' "$FIXTURE" >> "$9/$BAD_DEP"
+    fi
   fi
   printf '{"reason":"compiler-artifact","package_id":"registry","target":{"name":"helper"}}\n'
   printf '{"reason":"compiler-artifact","package_id":"fixture","target":{"name":"private-rust-consumer"},"executable":"%s/consumer"}\n' "$9" ;;
 *) exit 3 ;;
 esac"#,
         )?;
+        container_transcript(&mut driver)?;
+        Ok(driver)
+    }
+
+    pub(crate) fn container_transcript(driver: &mut Run) -> Result<()> {
+        driver
+            .env
+            .insert(path("IMAGE"), path(format!("sha256:{}", "a".repeat(64))));
         script(
-            &bin.join("docker"),
+            &driver.root.join("bin/docker"),
             r#"case "$1" in
 image) test "$4" = fixture-image;printf '%s' "$IMAGE" ;;
 run)
@@ -65,8 +73,37 @@ ps)
   if [ "$MODE" = retained ]; then /bin/cat "$FIXTURE/created";fi ;;
 *) exit 9 ;;
 esac"#,
-        )?;
-        Ok(driver)
+        )
+    }
+
+    #[test]
+    fn delivered_local_license_is_preserved_while_its_missing_peer_is_copied() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "source-licenses")?;
+        let root = tmp.path();
+        let mut driver = transcript(root, "multiple")?;
+        let existing = "examples/rust_package/LICENSE-MIT";
+        let missing = "examples/rust_package/LICENSE-APACHE";
+        let tracked = ["LICENSE-MIT", "LICENSE-APACHE", existing];
+        for name in tracked {
+            fs::write(root.join(name), name)?;
+        }
+        let out = root.join("out");
+        let result = qualify(
+            &mut driver,
+            &out,
+            &tracked.map(str::to_owned),
+            "fixture-id",
+            None,
+        );
+        assert!(result.is_ok(), "{:?}", result.as_ref().err());
+        let copies = &result?.info["added_project_license_copies"];
+        assert_eq!(copies.as_object().unwrap().len(), 1);
+        assert_eq!(copies[missing], sha(&root.join("LICENSE-APACHE"))?);
+        assert_eq!(
+            fs::read_to_string(out.join("rust-source").join(existing))?,
+            existing
+        );
+        Ok(())
     }
 
     #[test]
@@ -99,6 +136,19 @@ esac"#,
                 sha(&root.join(name))?
             );
             assert_eq!(fs::read_to_string(out.join("rust-source").join(key))?, name);
+        }
+        for file in ["consumer.d", "tests.d"] {
+            driver.env.insert(path("BAD_DEP"), path(file));
+            let rejected = qualify(
+                &mut driver,
+                &root.join(file),
+                &licenses.map(str::to_owned),
+                "fixture-id",
+                None,
+            );
+            assert!(
+                matches!(rejected, Err(e) if e.to_string().starts_with("compiler dependency references original source: ") && e.to_string().ends_with(file))
+            );
         }
         Ok(())
     }
@@ -152,6 +202,20 @@ esac"#,
                 }
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn all_dependency_files_are_collected_before_matching_their_contents() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "source-dependencies")?;
+        let root = tmp.path();
+        let expected = ["first.d", "second.d", "third.d"].map(|file| root.join(file));
+        for path in &expected {
+            fs::write(path, "dependency")?;
+        }
+        let mut actual = files(root, "d")?;
+        actual.sort();
+        assert_eq!(actual, expected);
         Ok(())
     }
 }

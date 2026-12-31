@@ -3,6 +3,62 @@ pub(crate) mod tests_artifacts {
     use super::*;
     use crate::support::Scratch;
     use std::os::unix::fs::PermissionsExt;
+    // Alter one piece of the local compiler invocation after the supervisor
+    // has returned. Production receives the receipt unmodified.
+    pub(super) fn probe_result(
+        c: &mut Campaign<'_>,
+        probe: Vec<std::ffi::OsString>,
+    ) -> Result<String> {
+        let result = c.command(probe, "instrumentation-probe", None, 30.);
+        let receipt = &mut c.evidence["commands"];
+        match c.output.file_name().and_then(|s| s.to_str()) {
+            Some("lost-receipt") => *receipt = json!([]),
+            Some("wrong-command") => receipt[0]["name"] = json!("other"),
+            Some("bad-report") => receipt[0]["supervision"] = Value::Null,
+            Some("lost-stderr") => {
+                fs::remove_file(c.output.join("instrumentation-probe.stderr.log"))?
+            }
+            _ => {}
+        }
+        result
+    }
+
+    #[test]
+    fn missing_or_mismatched_probe_evidence_does_not_establish_unsupported_flags() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "receipt-inputs")?;
+        let driver = fixture(tmp.path())?;
+        for name in [
+            "intact",
+            "lost-receipt",
+            "wrong-command",
+            "bad-report",
+            "lost-stderr",
+            "wrong-error",
+        ] {
+            let mut c = Campaign::detached(&driver, Path::new(name), "probe receipt")?;
+            let diagnostic = if name == "wrong-error" {
+                "error: missing input"
+            } else {
+                "error: unknown unstable option: `coverage-options`"
+            };
+            let command = cmd([
+                "/bin/sh",
+                "-c",
+                r#"echo "$1" >&2; exit 1"#,
+                "compiler",
+                diagnostic,
+            ]);
+            let result = check_instrumentation(&mut c, command, Mode::Branch);
+            assert!(result.is_err());
+            assert_eq!(
+                c.evidence["status"] == "unsupported",
+                name == "intact",
+                "{name}"
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn calibration_checks_exact_pairs_for_each_oracle() {
         for (case, branches, effects) in [

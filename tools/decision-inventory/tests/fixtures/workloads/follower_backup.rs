@@ -2,11 +2,10 @@
 mod tests_workloads {
     use super::*;
     use crate::serialization_scale::offline_tools::{script, setup};
-    #[test]
-    fn equal_stream_ids_stop_the_reseed_before_init_and_clean_up_both_roles() {
-        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "backup-ids").unwrap();
-        let root = tmp.path();
-        let context = setup(
+    fn build_fixture(root: &Path) -> Run {
+        fs::create_dir_all(root.join("tools")).unwrap();
+        fs::write(root.join("tools/compatibility-driver.rs"), "fn main() {}").unwrap();
+        setup(
             root,
             r#"
 test "$1" = build
@@ -16,7 +15,14 @@ cp "$FIXTURES/driver" "$2/debug/weekend-replicate"
 cp "$FIXTURES/driver" "$2/debug/weekend-admin"
 cp "$FIXTURES/driver" "$2/debug/examples/backup_oracle"
 "#,
-        );
+        )
+    }
+
+    #[test]
+    fn equal_stream_ids_stop_the_reseed_before_init_and_clean_up_both_roles() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "backup-ids").unwrap();
+        let root = tmp.path();
+        let context = build_fixture(root);
         let bin = root.join("transcripts");
         script(
             &bin.join("driver"),
@@ -32,8 +38,6 @@ esac
             &bin.join("openssl"),
             "echo 11111111111111111111111111111111",
         );
-        fs::create_dir_all(root.join("tools")).unwrap();
-        fs::write(root.join("tools/compatibility-driver.rs"), "fn main() {}").unwrap();
         let output = root.join("result");
         let result = run(
             &context,
@@ -62,13 +66,8 @@ esac
         );
     }
 
-    #[test]
-    fn reseed_requires_an_independent_stream_and_keeps_the_old_receipt_and_bytes() {
-        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "reseed-protocol").unwrap();
-        let root = temp.path();
-        let context = setup(root, "exit 1");
+    fn replies(root: &Path) -> String {
         let bin = root.join("transcripts");
-        let mut c = Campaign::detached(&context, &root.join("proof"), "reseed transcript").unwrap();
         let old = "1".repeat(32);
         let new = "2".repeat(32);
         let identity = "3".repeat(32);
@@ -86,7 +85,7 @@ if test -e "$FIXTURES/allocated";then echo {new}; else echo first > "$FIXTURES/a
         // The listener is a finite readiness transcript. Client and server
         // exchange their synthetic state via a file and never bind a socket.
         for (phase, command) in [
-            ("keygen", r#"mkdir "$1""#),
+            ("keygen", r#"mkdir "$1";printf fixture > "$1/key.der""#),
             ("write", r#"printf image > "$1""#),
             ("read", r#"/usr/bin/cmp "$1" "$FIXTURES/source""#),
             ("check", r#"test -s "$1""#),
@@ -128,6 +127,19 @@ echo "follower durable_revision=4 stream=$2 digest=$DIGEST""#,
             format!("echo file_identity={identity}"),
         )
         .unwrap();
+        digest
+    }
+
+    #[test]
+    fn reseed_requires_an_independent_stream_and_keeps_the_old_receipt_and_bytes() {
+        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "reseed-protocol").unwrap();
+        let root = temp.path();
+        let context = setup(root, "exit 1");
+        let mut c = Campaign::detached(&context, &root.join("proof"), "reseed transcript").unwrap();
+        let old = "1".repeat(32);
+        let new = "2".repeat(32);
+        let identity = "3".repeat(32);
+        let digest = replies(root);
         c.env.insert("DIGEST".into(), digest.clone().into());
         let programs = Programs {
             cli: "/bin/sh".into(),
@@ -163,5 +175,61 @@ echo "follower durable_revision=4 stream=$2 digest=$DIGEST""#,
         assert!(refused.starts_with("local captured_revision=4 "));
         assert!(!refused.contains(RECEIPT));
         assert!(!c.output.join("rejected-export.wdb").exists());
+        let commands = c.evidence["commands"].as_array().unwrap();
+        for label in [
+            "check-backup",
+            "oracle-backup",
+            "check-restored",
+            "oracle-restored",
+        ] {
+            assert_eq!(
+                commands.iter().filter(|row| row["name"] == label).count(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn verified_reseed_rechecks_copied_programs_and_retires_credentials() {
+        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "reseed-worker").unwrap();
+        let root = temp.path();
+        let mut context = build_fixture(root);
+        let digest = replies(root);
+        context.env.insert("DIGEST".into(), digest.clone().into());
+        let driver = root.join("transcripts/driver");
+        script(
+            &driver,
+            r#"
+case "$1" in
+keygen|describe|write|read|check|backup|restore|follower-init|serve|ship|status)
+    phase=$1
+    shift
+    exec /bin/sh "$FIXTURES/../$phase" "$@" ;;
+*) exit 2 ;;
+esac
+"#,
+        );
+        let expected = sha(&driver).unwrap();
+        let output = root.join("result");
+        let result = run(
+            &context,
+            Options {
+                output: output.clone(),
+                source: "HEAD".into(),
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let evidence = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(evidence["verified"], true);
+        assert_eq!(evidence["private_credentials_retained"], false);
+        assert_eq!(evidence["new_receipt"]["digest"], digest);
+        for executable in ["cli", "admin", "oracle"] {
+            assert_eq!(evidence["binary_sha256"][executable], expected);
+            assert_eq!(sha(&output.join(executable)).unwrap(), expected);
+        }
+        for dir in ["primary-credentials", "follower-credentials"] {
+            assert!(output.join(dir).is_dir());
+            assert!(!output.join(dir).join("key.der").exists());
+        }
     }
 }

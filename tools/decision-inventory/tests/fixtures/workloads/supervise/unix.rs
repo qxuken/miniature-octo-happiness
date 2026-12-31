@@ -10,6 +10,12 @@ struct Transcript {
     sleeps: usize,
     status: i32,
     no_spawn: bool,
+    session_failed: bool,
+    limit_failed: bool,
+    sessions: usize,
+    limits: Vec<(u64, u64)>,
+    setup_result: Option<Result<(), i32>>,
+    simulated_child: bool,
     cwd: Option<PathBuf>,
     env: BTreeMap<String, String>,
     stream: VecDeque<io::Result<Vec<u8>>>,
@@ -22,6 +28,9 @@ struct Transcript {
     rss_error: bool,
     group_error: Option<i32>,
     signal_error: bool,
+    registration_error: Option<i32>,
+    os_error: Option<i32>,
+    apple: Option<bool>,
     reaped_error: bool,
     wait_error: bool,
     reap_error: bool,
@@ -39,19 +48,25 @@ struct Transcript {
 thread_local! {
     static TAPE: RefCell<Option<Transcript>> = const { RefCell::new(None) };
 }
-// Consume scripted reads in order across both streams. An exhausted
-// transcript resumes normal reads on the private, nonblocking pipes.
+// A simulated launch has no OS child producing output. A concurrent fork
+// can briefly inherit a writer until exec, long enough to exhaust the
+// virtual cleanup clock. Model EOF only for that simulated child. Direct
+// pipe tests and actual children still read the nonblocking descriptor.
 trait DrainRead {
     fn pull(&mut self, buf: &mut [u8]) -> io::Result<usize>;
 }
 impl DrainRead for PipeReader {
     fn pull(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if scripted()
-            && let Some(read) = script(|t| t.stream.pop_front())
-        {
-            let bytes = read?;
-            buf[..bytes.len()].copy_from_slice(&bytes);
-            return Ok(bytes.len());
+        if scripted() {
+            let (next, simulated) = script(|t| (t.stream.pop_front(), t.simulated_child));
+            if let Some(read) = next {
+                let bytes = read?;
+                buf[..bytes.len()].copy_from_slice(&bytes);
+                return Ok(bytes.len());
+            }
+            if simulated {
+                return Ok(0);
+            }
         }
         self.read(buf)
     }
@@ -59,6 +74,94 @@ impl DrainRead for PipeReader {
 
 fn scripted() -> bool {
     TAPE.with_borrow(Option::is_some)
+}
+
+// The transcript never leaves the test thread. Only the original,
+// uninstrumented pre_exec registration may reach a native child.
+fn setup_call(command: &mut Command, limit: Option<u64>, check: impl FnOnce() -> io::Result<()>) {
+    if scripted() {
+        let result = check().map_err(|e| e.raw_os_error().unwrap());
+        script(|t| t.setup_result = Some(result));
+    } else {
+        native_setup(command, limit);
+    }
+}
+
+mod tape {
+    use super::*;
+    pub(super) fn setsid() -> i32 {
+        script(|t| {
+            t.sessions += 1;
+            if t.session_failed { -1 } else { 123 }
+        })
+    }
+    pub(super) fn setrlimit(_: impl Copy, limit: &libc::rlimit) -> i32 {
+        script(|t| {
+            t.limits.push((limit.rlim_cur, limit.rlim_max));
+            if t.limit_failed { -1 } else { 0 }
+        })
+    }
+    pub(super) fn error() -> io::Error {
+        io::Error::from_raw_os_error(script(|t| {
+            if t.session_failed {
+                libc::EPERM
+            } else {
+                libc::EINVAL
+            }
+        }))
+    }
+}
+
+// Hook identities stay local to this test thread. Native observations keep
+// using real registrations. No mock identifier can reach unregister().
+use actions::result as os;
+mod actions {
+    use super::*;
+    pub(super) enum Slot {
+        Native(signal_hook::SigId),
+        Mock(i32),
+    }
+    pub(super) fn register(sig: i32, flag: Arc<AtomicBool>) -> io::Result<Slot> {
+        if !scripted() {
+            return signal_hook::flag::register(sig, flag).map(Slot::Native);
+        }
+        script(|t| {
+            t.events.push((1, sig));
+            if t.registration_error == Some(sig) {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            if sig == libc::SIGTERM {
+                flag.store(true, Ordering::Relaxed);
+            }
+            Ok(Slot::Mock(sig))
+        })
+    }
+    pub(super) fn remove(id: Slot) {
+        match id {
+            Slot::Native(id) => {
+                signal_hook::low_level::unregister(id);
+            }
+            Slot::Mock(sig) => script(|t| t.events.push((-1, sig))),
+        }
+    }
+    pub(super) fn result(native: impl FnOnce() -> i32) -> i32 {
+        if scripted() {
+            script(|t| if t.os_error.is_none() { 0 } else { -1 })
+        } else {
+            native()
+        }
+    }
+    pub(super) fn error() -> io::Error {
+        if scripted() {
+            io::Error::from_raw_os_error(script(|t| t.os_error.unwrap_or(libc::EIO)))
+        } else {
+            io::Error::last_os_error()
+        }
+    }
+    pub(super) fn apple() -> bool {
+        TAPE.with_borrow(|t| t.as_ref().and_then(|t| t.apple))
+            .unwrap_or(cfg!(target_os = "macos"))
+    }
 }
 fn script<T>(f: impl FnOnce(&mut Transcript) -> T) -> T {
     TAPE.with_borrow_mut(|state| f(state.as_mut().expect("missing supervisor transcript")))
@@ -185,6 +288,7 @@ impl Start for Command {
             return Err(io::Error::other("no worker"));
         }
         script(|t| {
+            t.simulated_child = true;
             t.cwd = self.get_current_dir().map(PathBuf::from);
             t.env = self
                 .get_envs()
@@ -377,6 +481,21 @@ mod proc_rows {
     thread_local! {
         static ROWS:RefCell<Vec<(String,io::Result<Vec<u8>>)>>=const {RefCell::new(Vec::new())};
     }
+    thread_local! {
+        static STATUS:RefCell<Option<(u32,io::Result<String>)>>=const {RefCell::new(None)};
+    }
+    pub(super) fn set_status(pid: u32, row: io::Result<String>) {
+        assert!(STATUS.replace(Some((pid, row))).is_none());
+    }
+    pub(super) fn active() -> bool {
+        STATUS.with_borrow(Option::is_some)
+    }
+    pub(super) fn status(pid: u32) -> io::Result<String> {
+        let (owner, result) = STATUS.take().expect("unrequested status");
+        assert_eq!(owner, pid);
+        result
+    }
+
     pub(super) fn install(rows: Vec<(String, io::Result<Vec<u8>>)>) {
         ROWS.set(rows)
     }
@@ -461,6 +580,47 @@ mod tests_local {
 
     #[cfg(target_os = "macos")]
     #[test]
+    fn linux_rss_rejects_a_malformed_member_even_after_a_valid_leader() {
+        let me = std::process::id() as i32;
+        proc_rows::install(vec![
+            stat_row(me, "S", 1, me, "2"),
+            ((me + 1).to_string(), Ok(b"malformed".to_vec())),
+        ]);
+        let result = linux_rss(me);
+        assert_eq!(
+            result.err().map(|e| format!("{e:#}")),
+            Some(format!("process {} stat: missing comm", me + 1))
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn linux_status_separates_a_retired_process_from_an_unreadable_one() {
+        let pid = 451;
+        for (text, expected) in [
+            ("Name:\tdemo\nVmRSS:\t217 kB\nRssFile:\t80 kB", Some(217)),
+            ("RssFile:\t80 kB", None),
+            ("VmRSS:\tbad kB", None),
+        ] {
+            proc_rows::set_status(pid, Ok(text.to_owned()));
+            assert_eq!(System.rss(pid).ok(), Some(expected));
+        }
+        proc_rows::set_status(pid, Err(io::ErrorKind::NotFound.into()));
+        assert_eq!(System.rss(pid).ok(), Some(None));
+        proc_rows::set_status(pid, Err(io::ErrorKind::PermissionDenied.into()));
+        let observed = System.rss(pid);
+        assert_eq!(
+            observed
+                .err()
+                .and_then(|e| e.downcast::<io::Error>().ok())
+                .map(|e| e.kind()),
+            Some(io::ErrorKind::PermissionDenied)
+        );
+        assert!(!proc_rows::active());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
     fn linux_rows_reject_bad_identity_io_and_rss_independently() {
         let me = std::process::id() as i32;
         for (bad, why) in [
@@ -518,6 +678,68 @@ mod tests_local {
         rows.into_iter().map(|r| (r.pid, r)).collect()
     }
     const ROOT: i32 = 80_000_001;
+
+    #[test]
+    fn setup_transcript_preserves_session_and_limit_order() {
+        for (limit, session_failed, limit_failed, error, bounds) in [
+            (None, false, false, None, vec![]),
+            (Some(32), true, false, Some(libc::EPERM), vec![]),
+            (Some(64), false, false, None, vec![(64, 64)]),
+            (Some(128), false, true, Some(libc::EINVAL), vec![(128, 128)]),
+        ] {
+            let (_scope, _dir, mut request) = setup(Transcript {
+                no_spawn: true,
+                session_failed,
+                limit_failed,
+                ..Transcript::default()
+            });
+            request.file_limit = limit;
+            let report = run(&request).unwrap();
+            assert_eq!(report.failure.as_deref(), Some("spawn child: no worker"));
+            assert!(report.pid.is_none() && report.cleanup_verified);
+            script(|t| {
+                assert_eq!(t.sessions, 1);
+                assert_eq!(t.limits, bounds);
+                assert_eq!(t.setup_result, Some(error.map_or(Ok(()), Err)));
+            });
+        }
+    }
+
+    #[test]
+    fn offline_signal_registration_and_status() {
+        let (_scope, _dir, _request) = setup(Transcript::default());
+        assert!(matches!(exited(ROOT as u32), Ok(false)));
+        assert!(signal(ROOT, 0).is_ok());
+        for code in [libc::ESRCH, libc::EPERM] {
+            script(|t| t.os_error = Some(code));
+            assert_eq!(
+                exited(ROOT as u32)
+                    .err()
+                    .and_then(|e| e.downcast::<io::Error>().ok())
+                    .and_then(|e| e.raw_os_error()),
+                Some(code)
+            );
+            assert_eq!(signal(ROOT, 0).is_ok(), code == libc::ESRCH);
+        }
+        let hooks = Signals::new();
+        assert!(hooks.is_ok_and(|s| s.requested()));
+        let (first, second) = (libc::SIGINT, libc::SIGTERM);
+        assert_eq!(
+            script(|t| std::mem::take(&mut t.events)),
+            [(1, first), (1, second), (-1, first), (-1, second)]
+        );
+        script(|t| t.registration_error = Some(second));
+        assert!(Signals::new().is_err());
+        assert_eq!(
+            script(|t| std::mem::take(&mut t.events)),
+            [(1, first), (1, second), (-1, first)]
+        );
+        let cancellation = super::super::Cancellation::new();
+        assert!(cancellation.is_err());
+        script(|t| t.registration_error = None);
+        let cancellation = super::super::Cancellation::new();
+        assert!(cancellation.is_ok_and(|c| c.requested()));
+    }
     #[test]
     fn descendants_require_ancestry_or_unreused_group() {
         let groups = map([
@@ -589,8 +811,8 @@ mod tests_local {
             let mut actual = Rows::new();
             let result = journal(&r, &mut actual, true);
             assert_eq!(
-                result.unwrap_err().to_string(),
-                "unverifiable process journal"
+                result.err().map(|e| e.to_string()).as_deref(),
+                Some("unverifiable process journal")
             );
             assert_eq!(actual.keys().copied().collect::<Vec<_>>(), [ROOT, ROOT + 1]);
         }
@@ -606,6 +828,37 @@ mod tests_local {
         assert!(journal(&r, &mut owned, false).is_err());
         r.journal = Some(dir.path().into());
         assert!(journal(&r, &mut owned, true).is_err());
+    }
+    #[test]
+    fn simulated_child_stream_finishes_even_if_a_writer_is_inherited() {
+        let (_scope, _dir, _) = setup(Transcript::default());
+        let (mut pipe, writer) = io::pipe().unwrap();
+        nonblocking(pipe.as_raw_fd()).unwrap();
+        let inherited = writer.try_clone().unwrap();
+        drop(writer);
+        let mut buf = [0; 8];
+        assert_eq!(
+            pipe.pull(&mut buf).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        script(|t| {
+            t.stream = [Err(io::ErrorKind::WouldBlock.into()), Ok(b"tail".to_vec())].into();
+        });
+        let worker = Command::new("scripted").start().unwrap();
+        assert!(worker.0.is_none());
+        assert_eq!(
+            pipe.pull(&mut buf).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        assert_eq!(pipe.pull(&mut buf).unwrap(), 4);
+        assert_eq!(&buf[..4], b"tail");
+        assert_eq!(pipe.pull(&mut buf).unwrap(), 0);
+        // Direct descriptor reads still see the open writer.
+        assert_eq!(
+            pipe.read(&mut buf).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        drop(inherited);
     }
     #[test]
     fn drain_tracks_partial_buffers_cap_and_eof() {
@@ -629,9 +882,17 @@ mod tests_local {
             writer.write_all(b"ab").unwrap();
             assert!(stream.drain(cap, exclusive).is_ok());
             assert_eq!(stream.count, 2);
+            // Reproduce a descriptor still held by another process before
+            // exec. An empty pipe with a live writer must not report EOF.
+            let last_writer = writer.try_clone().unwrap();
             writer.write_all(b"cd").unwrap();
             drop(writer);
             assert_eq!(stream.drain(cap, exclusive).is_ok(), valid);
+            assert!(!stream.eof);
+            drop(last_writer);
+            if valid {
+                assert!(stream.drain(cap, exclusive).is_ok());
+            }
             assert_eq!(stream.eof, valid);
             assert_eq!(stream.count, prefix.len() as u64);
             assert_eq!(fs::read(&r.stdout).unwrap(), prefix.as_bytes());
@@ -724,9 +985,15 @@ mod tests_local {
         let rss = || System.rss(ROOT as u32);
         assert!(matches!(rss(), Ok(None)));
         script(|t| t.reap_timeout = true);
-        assert_eq!(rss().unwrap_err().to_string(), "unavailable observer");
+        assert_eq!(
+            rss().err().map(|e| e.to_string()).as_deref(),
+            Some("unavailable observer")
+        );
         script(|t| t.reap_error = true);
-        assert_eq!(rss().unwrap_err().to_string(), "unavailable exit");
+        assert_eq!(
+            rss().err().map(|e| e.to_string()).as_deref(),
+            Some("unavailable exit")
+        );
         script(|t| t.response = Some(" \n".into()));
         assert!(matches!(rss(), Ok(None)));
         script(|t| t.response = Some(" 124\n".into()));
@@ -746,6 +1013,60 @@ mod tests_local {
             &mut Observer,
         )
     }
+
+    #[test]
+    fn cleanup_reports_the_failed_stage_without_skipping_group_retirement_or_wait() {
+        // With just one fault, another failure cannot conceal a missing
+        // diagnostic. Both observations still bracket the scripted wait.
+        for ((before, waited, after), expected) in [
+            (
+                (true, false, true),
+                "wait after observed exit: unavailable status",
+            ),
+            (
+                (false, true, true),
+                "ownership inspection: unavailable inventory",
+            ),
+            (
+                (true, true, false),
+                "cleanup inspection: unavailable inventory",
+            ),
+        ] {
+            let member = ROOT + 1;
+            let (_scope, _dir, r) = setup(Transcript {
+                tables: [
+                    before.then(|| map([row(member, ROOT, ROOT)])),
+                    after.then(|| map([row(member, 1, ROOT)])),
+                ]
+                .into(),
+                wait_error: !waited,
+                status: 7 << 8,
+                ..Transcript::default()
+            });
+            let mut report = Report::default();
+            let result = cleanup(&r, &mut report);
+            assert_eq!(
+                result.err().map(|e| e.to_string()).as_deref(),
+                Some(expected)
+            );
+            assert_eq!(report.returncode, waited.then_some(7));
+            assert!(!report.cleanup_verified);
+            assert_eq!(report.owned_descendants.len(), usize::from(before));
+            assert_eq!(
+                report.owned_descendants.first().map(|r| r.pid),
+                before.then_some(member)
+            );
+            // A reparented child needs both an original ownership record
+            // and a current match. A wait error must not prevent its cleanup.
+            let mut events = vec![GROUP, REAP];
+            if before && after {
+                events.push((member, libc::SIGKILL));
+            }
+            assert_eq!(script(|t| t.table_reads), 2 + usize::from(before && after));
+            assert_eq!(script(|t| t.events.clone()), events);
+        }
+    }
+
     #[test]
     fn retire_attests_identity_before_signalling_survivors() {
         let (_scope, dir, mut r) = setup(Transcript {
@@ -796,36 +1117,39 @@ mod tests_local {
     }
     #[test]
     fn retire_reports_denied_group_and_observer_failure() {
-        for os_error in [libc::EPERM, libc::EACCES] {
-            for state in [Some("Z+"), Some("R"), None] {
-                let (_scope, _dir, r) = setup(Transcript {
-                    group_error: Some(os_error),
-                    ..Transcript::default()
-                });
-                let table = state.map(|s| {
-                    let mut member = row(ROOT, 1, ROOT);
-                    member.state = s.into();
-                    map([row(5, 1, 5), member])
-                });
-                script(|t| t.tables = [Some(Rows::new()), table].into());
-                let mut report = Report::default();
-                let result = cleanup(&r, &mut report);
-                let pending = cfg!(target_os = "macos") && os_error == libc::EPERM;
-                assert_eq!(report.success(), pending && state == Some("Z+"));
-                assert_eq!(result.is_ok(), report.success());
-                if let Err(e) = result {
-                    let msg = e.to_string();
-                    assert!(msg.contains("retire process group:"));
-                    assert_eq!(
-                        msg.contains("retirement inspection:"),
-                        state.is_none() && pending
-                    );
-                    assert_eq!(
-                        msg.contains("cleanup inspection:"),
-                        state.is_none() && !pending
-                    );
+        for apple in [cfg!(target_os = "macos"), !cfg!(target_os = "macos")] {
+            for os_error in [libc::EPERM, libc::EACCES] {
+                for state in [Some("Z+"), Some("R"), None] {
+                    let (_scope, _dir, r) = setup(Transcript {
+                        group_error: Some(os_error),
+                        apple: Some(apple),
+                        ..Transcript::default()
+                    });
+                    let table = state.map(|s| {
+                        let mut member = row(ROOT, 1, ROOT);
+                        member.state = s.into();
+                        map([row(5, 1, 5), member])
+                    });
+                    script(|t| t.tables = [Some(Rows::new()), table].into());
+                    let mut report = Report::default();
+                    let result = cleanup(&r, &mut report);
+                    let pending = apple && os_error == libc::EPERM;
+                    assert_eq!(report.success(), pending && state == Some("Z+"));
+                    assert_eq!(result.is_ok(), report.success());
+                    if let Err(e) = result {
+                        let msg = e.to_string();
+                        assert!(msg.contains("retire process group:"));
+                        assert_eq!(
+                            msg.contains("retirement inspection:"),
+                            state.is_none() && pending
+                        );
+                        assert_eq!(
+                            msg.contains("cleanup inspection:"),
+                            state.is_none() && !pending
+                        );
+                    }
+                    assert_eq!(script(|t| t.events.clone()), [GROUP, REAP]);
                 }
-                assert_eq!(script(|t| t.events.clone()), [GROUP, REAP]);
             }
         }
     }

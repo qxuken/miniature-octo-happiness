@@ -241,6 +241,7 @@ mod cli {
             ])
             .is_ok()
         );
+        assert!(dir.join("moved/relocations.json").is_file());
         let proposal = report(&dir, "moved/relocations.json");
         assert_eq!(
             proposal["offsets"],
@@ -361,6 +362,187 @@ mod cli {
 #[cfg(test)]
 mod tests_local {
     use super::*;
+
+    fn check_attributes(attrs: &[Attribute]) {
+        assert_eq!(attrs.len(), 2);
+        assert!(attrs[0].path().is_ident("doc"));
+        assert!(attrs[1].path().is_ident("cfg"));
+    }
+
+    #[test]
+    fn item_attributes_preserve_declaration_order_and_skip_verbatim_tokens() {
+        for raw in [
+            "const N: usize = 2;",
+            "enum Kind { A }",
+            "extern crate core;",
+            "fn f() {}",
+            "extern \"C\" { fn imported(); }",
+            "impl Data {}",
+            "declare!();",
+            "mod inner {}",
+            "static LIMIT: usize = 1;",
+            "struct Data;",
+            "trait View {}",
+            "trait Shared = Send + Sync;",
+            "type Alias = Data;",
+            "union Storage { bits: u32 }",
+            "use core::fmt;",
+        ] {
+            let item: Item =
+                syn::parse_str(&format!("#[doc = \"name\"] #[cfg(test)] {raw}")).unwrap();
+            check_attributes(item_attrs(&item));
+        }
+        let raw = Item::Verbatim(quote::quote!(
+            #[cfg(test)]
+            unknown
+        ));
+        assert!(item_attrs(&raw).is_empty());
+    }
+
+    #[test]
+    fn expression_attributes_belong_to_the_outer_node_only() {
+        let attrs = || {
+            vec![
+                syn::parse_quote!(#[doc = "name"]),
+                syn::parse_quote!(#[cfg(test)]),
+            ]
+        };
+        // A leading attribute on a composite expression can attach to the
+        // left operand. Set it on the intended node after parsing instead.
+        macro_rules! check {
+            ($kind:ident, $raw:literal) => {{
+                let mut expr: Expr = syn::parse_str($raw).unwrap();
+                let Expr::$kind(node) = &mut expr else {
+                    panic!("unexpected expression {}", $raw)
+                };
+                node.attrs = attrs();
+                check_attributes(expr_attrs(&expr));
+            }};
+        }
+        check!(Array, "[a, b]");
+        check!(Assign, "a = b");
+        check!(Async, "async { f() }");
+        check!(Await, "a.await");
+        check!(Binary, "a && b");
+        check!(Block, "{ a }");
+        check!(Break, "break");
+        check!(Call, "f(a)");
+        check!(Cast, "n as u8");
+        check!(Closure, "|x| x");
+        check!(Const, "const { 2 }");
+        check!(Continue, "continue");
+        check!(Field, "a.b");
+        check!(ForLoop, "for x in xs {}");
+        let group = Expr::Group(syn::ExprGroup {
+            attrs: attrs(),
+            group_token: Default::default(),
+            expr: Box::new(syn::parse_quote!(x)),
+        });
+        check_attributes(expr_attrs(&group));
+        check!(If, "if a {}");
+        check!(Index, "xs[0]");
+        check!(Infer, "_");
+        check!(Let, "let Some(x) = a");
+        check!(Lit, "1");
+        check!(Loop, "loop {}");
+        check!(Macro, "f!()");
+        check!(Match, "match a { _ => b }");
+        check!(MethodCall, "a.f()");
+        check!(Paren, "(a)");
+        check!(Path, "a");
+        check!(Range, "a..b");
+        check!(RawAddr, "&raw const a");
+        check!(Reference, "&a");
+        check!(Repeat, "[a; 2]");
+        check!(Return, "return a");
+        check!(Struct, "Data { a }");
+        check!(Try, "a?");
+        check!(TryBlock, "try { f()? }");
+        check!(Tuple, "(a, b)");
+        check!(Unary, "!a");
+        check!(Unsafe, "unsafe { f() }");
+        check!(While, "while a {}");
+        check!(Yield, "yield a");
+        let raw = Expr::Verbatim(quote::quote!(
+            #[cfg(test)]
+            unknown
+        ));
+        assert!(expr_attrs(&raw).is_empty());
+    }
+
+    #[test]
+    fn scanner_classifies_nested_decisions_without_treating_paths_as_blind_spots() {
+        let source = r#"{
+            if let Some(x) = input { while x && ready {} }
+            for value in items { match value { _ => send(value)? } }
+        }"#;
+        let mut audit = Audit {
+            root: "fixture".into(),
+            ..Default::default()
+        };
+        let mut scanner = Scanner {
+            audit: &mut audit,
+            source,
+            path: Path::new("fixture/src/lib.rs"),
+            module_dir: "fixture/src".into(),
+            cfg: vec![],
+            target: "fixture",
+            owner: vec!["dispatch".into()],
+        };
+        let expr: Expr = syn::parse_str(source).unwrap();
+        scanner.visit_expr(&expr);
+        scanner.visit_expr(&Expr::Verbatim(expr.to_token_stream()));
+        let kinds: Vec<_> = audit
+            .decisions
+            .iter()
+            .map(|d| d["kind"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "if",
+                "pattern_test",
+                "while",
+                "short_circuit_and",
+                "for_iteration",
+                "match",
+                "try_propagation"
+            ]
+        );
+        assert_eq!(audit.blind_spots.len(), 1);
+        assert_eq!(audit.blind_spots[0]["kind"], "verbatim_expression");
+    }
+
+    #[test]
+    fn scanner_does_not_reuse_a_previous_formula_for_a_missing_condition() {
+        // Exercise the scanner's optional input directly. Current parser
+        // call sites supply expressions, even for non-boolean decisions.
+        let root = Path::new("fixture");
+        let mut audit = Audit {
+            root: root.to_owned(),
+            ..Default::default()
+        };
+        let mut scanner = Scanner {
+            audit: &mut audit,
+            source: "a && b",
+            path: Path::new("fixture/src/lib.rs"),
+            module_dir: root.join("src"),
+            cfg: vec![],
+            target: "fixture",
+            owner: vec!["predicate".into()],
+        };
+        let expr: Expr = syn::parse_str(scanner.source).unwrap();
+        scanner.decision("if", expr.span(), Some(&expr), vec![]);
+        scanner.decision("match", expr.span(), None, vec![]);
+        scanner.visit_expr(&Expr::Verbatim(expr.to_token_stream()));
+        assert_eq!(audit.decisions.len(), 2);
+        assert_eq!(audit.decisions[0]["boolean_postfix"], "xx&");
+        assert_eq!(audit.decisions[0]["conditions"][0]["source"], "a");
+        assert_eq!(audit.decisions[0]["conditions"][1]["source"], "b");
+        assert_eq!(audit.decisions[1]["boolean_postfix"], "");
+        assert_eq!(audit.decisions[1]["conditions"], json!([]));
+        assert_eq!(audit.blind_spots[0]["kind"], "verbatim_expression");
+    }
 
     #[test]
     fn ledger_routes_each_module_to_its_exact_review_series() {
@@ -495,5 +677,58 @@ mod tests_local {
         audit.file(&src.join("bad.rs"), src, vec![], "unit");
         assert_eq!(audit.failures.len(), 1);
         assert_eq!(audit.files.len(), 5);
+    }
+
+    type Args = Punctuated<Meta, Token![,]>;
+
+    // The acceptance mutant reuses this test's previous valid parse on
+    // a real parser error. Never invent an AST or share one across threads.
+    pub(crate) fn previous_args(
+        activate: impl FnOnce() -> bool,
+        value: Option<Args>,
+    ) -> Option<Args> {
+        thread_local! {
+            static LAST: std::cell::Cell<Option<Args>> = const { std::cell::Cell::new(None) };
+        }
+        if let Some(args) = &value {
+            LAST.set(Some(args.clone()));
+        } else if let Some(previous) = LAST.take()
+            && activate()
+        {
+            return Some(previous);
+        }
+        value
+    }
+
+    #[test]
+    fn a_malformed_cfg_list_cannot_reuse_prior_arguments() {
+        // Both inputs are Meta lists. Only the first has valid Meta arguments.
+        let valid = syn::parse_str("all(test)").unwrap();
+        let malformed = syn::parse_str("all(1)").unwrap();
+        assert_eq!(cfg_value(&valid, false), Some(false));
+        assert_eq!(cfg_value(&malformed, false), None);
+    }
+
+    #[test]
+    fn stale_cfg_parse_requires_an_unused_success_and_a_real_error() {
+        assert!(previous_args(|| unreachable!(), None).is_none());
+        let valid = || {
+            let mut args = Args::new();
+            args.push(syn::parse_str("test").unwrap());
+            args
+        };
+        assert_eq!(
+            previous_args(|| unreachable!(), Some(valid()))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(previous_args(|| false, None).is_none());
+        assert!(previous_args(|| unreachable!(), None).is_none());
+        assert!(previous_args(|| unreachable!(), Some(valid())).is_some());
+        let saved = previous_args(|| true, None).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert!(saved[0].path().is_ident("test"));
+        assert!(previous_args(|| unreachable!(), None).is_none());
     }
 }

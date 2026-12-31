@@ -76,6 +76,28 @@ esac
         fs::create_dir(c.output.join("linux-seed")).unwrap();
         c.evidence["linux_seed_sha256"] = json!({});
         assert!(receiver.verify(&mut c, [&endpoint, &endpoint]).is_ok());
+        let commands = c.evidence["commands"].as_array().unwrap();
+        for name in [
+            "linux-server-credentials",
+            "linux-client-certificate",
+            "linux-current-oracle-0",
+            "linux-current-oracle-1",
+            "linux-current-copy-source",
+            "linux-historical-copy-source",
+            "linux-current-cli-final",
+            "linux-current-fixture-final",
+            "linux-historical-cli-final",
+            "linux-historical-fixture-final",
+        ] {
+            assert_eq!(
+                commands
+                    .iter()
+                    .filter(|row| row["name"] == name && row["passed"] == true)
+                    .count(),
+                1,
+                "{name}"
+            );
+        }
     }
 }
 
@@ -170,6 +192,41 @@ esac
             }
         }
     }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn finite_server_budget_matches_each_mixed_version_stage() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "finite-stages")?;
+        let context = setup(tmp.path(), "exit 1");
+        let mut c = Campaign::detached(&context, &tmp.path().join("result"), "offline stages")?;
+        let receiver = Follower {
+            container: "fixture".into(),
+            volume: "unused".into(),
+            image: "unused".into(),
+            port: 41111,
+        };
+        let identity = "1".repeat(32);
+        for (endpoint, stage) in [
+            (0, "old-server"),
+            (0, "old-server-new-client"),
+            (0, "retry-new-to-old"),
+            (1, "new-server-old-client"),
+            (1, "both-new"),
+        ] {
+            let address = receiver.serve(&mut c, endpoint, stage, &identity, |_, addr| Ok(addr));
+            assert_eq!(
+                address.ok(),
+                Some(SocketAddr::from(([127, 0, 0, 1], 41111)))
+            );
+        }
+        let error = receiver.serve(&mut c, 1, "unknown", &identity, |_, addr| Ok(addr));
+        assert_eq!(
+            error.err().map(|e| e.to_string()).as_deref(),
+            Some("unknown Linux upgrade stage")
+        );
+        assert_eq!(c.evidence["offline_servers"], json!([2, 3, 1, 2, 3]));
+        Ok(())
+    }
 }
 
 // Only the remote upgrade fixture opts into these replies. Reuse the original
@@ -206,6 +263,9 @@ impl Campaign<'_> {
                     }
                 }else{
                     ensure!(Path::new(from).exists());
+                    if to.ends_with(":/data/server") || to.ends_with(":/data/client-cert.der") {
+                        self.evidence["offline_config"][label]=json!(from);
+                    }
                 }
             }
             ["docker","exec","--workdir",..]=>return Ok(json!({"reason":"compiler-artifact","target":{"name":"weekend_db"},"filenames":["/data/core.rlib"]}).to_string()),
